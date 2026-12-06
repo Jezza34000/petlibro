@@ -102,6 +102,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
         return self._data.get("realInfo", {}).get("radarSensingLevel", "unknown")
 
     @property
+    def child_lock_switch(self) -> bool:
+        """Return whether child/button lock is enabled."""
+        for key in ("disableHardwareButton", "childLockSwitch"):
+            for section in ("getAttributeSetting", "realInfo", "dataRealInfo"):
+                value = (self._data.get(section) or {}).get(key)
+                if value is not None:
+                    return bool(value)
+        return False
+
+    @property
     def sound_switch(self) -> bool:
         """Return whether device sound is enabled."""
         for section in ("realInfo", "getAttributeSetting", "dataRealInfo"):
@@ -242,6 +252,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
     def tutk_app_url(self) -> str | None:
         """Return the Kalay/TUTK app URL/endpoint for this account."""
         return self._data.get("tutkInfo", {}).get("appTutkUrl")
+
+    async def set_child_lock(self, value: bool) -> None:
+        """Enable or disable hardware button (child) lock."""
+        _LOGGER.debug(f"Setting hardware button lock to {value} for {self.serial}")
+        try:
+            await self.api.set_disable_hardware_button(self.serial, value)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set hardware button lock for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting hardware button lock: {err}")
 
     async def set_sound_on(self) -> None:
         """Enable device sound."""

@@ -76,6 +76,9 @@
       }
     },
     "switch": {
+      "child_lock_switch": {
+        "name": "Buttons Lock"
+      },
       "sound_switch": {
         "name": "Sound"
       }

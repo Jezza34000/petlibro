@@ -82,6 +82,13 @@ DEVICE_SWITCH_MAP: dict[type[Device], list[PetLibroSwitchEntityDescription]] = {
             set_fn=lambda device, value: device.set_sound_on() if value else device.set_sound_off(),
             name="Sound",
         ),
+        PetLibroSwitchEntityDescription[Granary2VisionFeeder](
+            key="child_lock_switch",
+            translation_key="child_lock_switch",
+            icon="mdi:lock",
+            set_fn=lambda device, value: device.set_child_lock(value),
+            name="Buttons Lock",
+        ),
     ],
     OneRFIDSmartFeeder: [
     ],

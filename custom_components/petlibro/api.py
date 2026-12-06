@@ -702,6 +702,19 @@ class PetLibroAPI:
             _LOGGER.error(f"Failed to set child lock for device {serial}: {err}")
             raise PetLibroAPIError(f"Error setting child lock: {err}")
 
+    async def set_disable_hardware_button(self, serial: str, enable: bool):
+        """Enable or disable the hardware button (child) lock functionality."""
+        try:
+            response = await self.session.post(
+                "/device/setting/disableHardwareButton",
+                json={"deviceSn": serial, "enable": enable, "syncCall": True}
+            )
+            _LOGGER.debug(f"Disable hardware button response data: {response}")
+            return response
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set hardware button lock for device {serial}: {err}")
+            raise PetLibroAPIError(f"Error setting hardware button lock: {err}")
+
     async def set_light_enable(self, serial: str, enable: bool):
         """Enable or disable the light functionality with error handling."""
         try:
