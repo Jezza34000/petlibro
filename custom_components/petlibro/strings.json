@@ -75,6 +75,16 @@
         "name": "Grams per Portion"
       }
     },
+    "switch": {
+      "sound_switch": {
+        "name": "Sound"
+      }
+    },
+    "number": {
+      "sound_level": {
+        "name": "Volume Level"
+      }
+    },
     "binary_sensor": {
       "left_food_low": {
         "name": "Left Food Status"

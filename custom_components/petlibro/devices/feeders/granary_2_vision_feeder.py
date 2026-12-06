@@ -102,6 +102,24 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
         return self._data.get("realInfo", {}).get("radarSensingLevel", "unknown")
 
     @property
+    def sound_switch(self) -> bool:
+        """Return whether device sound is enabled."""
+        for section in ("realInfo", "getAttributeSetting", "dataRealInfo"):
+            value = (self._data.get(section) or {}).get("soundSwitch")
+            if value is not None:
+                return bool(value)
+        return False
+
+    @property
+    def sound_level(self) -> float:
+        """Return the current speaker volume level."""
+        for section in ("getAttributeSetting", "realInfo", "dataRealInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("volume"))
+            if value is not None:
+                return value
+        return 0.0
+
+    @property
     def free_feeding_per_grain(self) -> float | None:
         """Return the amount dispensed per Free Feeding (Smart Feed) top-up."""
         value = self._data.get("freeFeedingSetting", {}).get("freePerGrainNum")
@@ -224,6 +242,37 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
     def tutk_app_url(self) -> str | None:
         """Return the Kalay/TUTK app URL/endpoint for this account."""
         return self._data.get("tutkInfo", {}).get("appTutkUrl")
+
+    async def set_sound_on(self) -> None:
+        """Enable device sound."""
+        _LOGGER.debug(f"Turning on the sound for {self.serial}")
+        try:
+            await self.api.set_sound_on(self.serial)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to turn on the sound for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error turning on the sound: {err}")
+
+    async def set_sound_off(self) -> None:
+        """Disable device sound."""
+        _LOGGER.debug(f"Turning off the sound for {self.serial}")
+        try:
+            await self.api.set_sound_off(self.serial)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to turn off the sound for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error turning off the sound: {err}")
+
+    async def set_sound_level(self, value: float) -> None:
+        """Set speaker volume level."""
+        volume = int(round(value))
+        _LOGGER.debug(f"Setting sound level to {volume} for {self.serial}")
+        try:
+            await self.api.set_sound_level(self.serial, volume)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set sound level for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting sound level: {err}")
 
     async def set_free_feeding_mode(self) -> None:
         """Enable Free Feeding (Smart Feed) mode."""

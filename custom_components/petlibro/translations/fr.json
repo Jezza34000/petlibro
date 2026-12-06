@@ -276,6 +276,9 @@
             "enable_sound": {
                 "name": "Activer le son"
             },
+            "sound_switch": {
+                "name": "Son"
+            },
             "manual_feed_now": {
                 "name": "Couvercle ouvrir manuellement"
             },

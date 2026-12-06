@@ -385,6 +385,9 @@
             "enable_sound": {
                 "name": "Enable Sound"
             },
+            "sound_switch": {
+                "name": "Sound"
+            },
             "manual_feed_now": {
                 "name": "Manually Open/Close Lid"
             },

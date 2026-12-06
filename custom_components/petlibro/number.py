@@ -22,6 +22,7 @@ from .devices.feeders.feeder import Feeder
 from .devices.feeders.air_smart_feeder import AirSmartFeeder
 from .devices.feeders.granary_smart_feeder import GranarySmartFeeder
 from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
+from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .devices.feeders.one_rfid_smart_feeder import OneRFIDSmartFeeder
 from .devices.feeders.polar_wet_food_feeder import PolarWetFoodFeeder
 from .devices.feeders.space_smart_feeder import SpaceSmartFeeder
@@ -268,6 +269,21 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
             value_fn=lambda device: device.desiccant_frequency,
             method=lambda device, value: device.set_desiccant_cycle(value),
             name="Desiccant Frequency",
+        ),
+    ],
+    Granary2VisionFeeder: [
+        PetLibroNumberEntityDescription[Granary2VisionFeeder](
+            key="sound_level",
+            translation_key="sound_level",
+            icon="mdi:volume-high",
+            mode=NumberMode.SLIDER,
+            native_unit_of_measurement="%",
+            native_max_value=100,
+            native_min_value=1,
+            native_step=1,
+            value_fn=lambda device: device.sound_level,
+            method=lambda device, value: device.set_sound_level(value),
+            name="Sound Level",
         ),
     ],
     OneRFIDSmartFeeder: [

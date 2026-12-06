@@ -18,6 +18,7 @@ from .devices.feeders.feeder import Feeder
 from .devices.feeders.air_smart_feeder import AirSmartFeeder
 from .devices.feeders.granary_smart_feeder import GranarySmartFeeder
 from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
+from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .devices.feeders.one_rfid_smart_feeder import OneRFIDSmartFeeder
 from .devices.feeders.polar_wet_food_feeder import PolarWetFoodFeeder
 from .devices.feeders.space_smart_feeder import SpaceSmartFeeder
@@ -71,6 +72,15 @@ DEVICE_SWITCH_MAP: dict[type[Device], list[PetLibroSwitchEntityDescription]] = {
             icon="mdi:lightbulb",
             set_fn=lambda device, value: device.set_light_on() if value else device.set_light_off(),
             name="Indicator",
+        ),
+    ],
+    Granary2VisionFeeder: [
+        PetLibroSwitchEntityDescription[Granary2VisionFeeder](
+            key="sound_switch",
+            translation_key="sound_switch",
+            icon="mdi:volume-high",
+            set_fn=lambda device, value: device.set_sound_on() if value else device.set_sound_off(),
+            name="Sound",
         ),
     ],
     OneRFIDSmartFeeder: [
