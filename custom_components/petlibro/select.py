@@ -46,6 +46,29 @@ from .pets.entity import PL_PetSelectEntity
 _LOGGER = logging.getLogger(__name__)
 
 
+def _cup_portion_options(max_portions: int, denominator: int = DEFAULT_PORTIONS_IN_CUP) -> list[str]:
+    """Build Unicode cup-fraction labels (matching manual_feed_quantity_cups) for 1..max_portions."""
+    numerator_trans = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+    denominator_trans = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+    options = []
+    for portion in range(1, max_portions + 1):
+        whole, remainder = divmod(portion, denominator)
+        if remainder == 0:
+            label = f"{whole}"
+        else:
+            num = str(remainder).translate(numerator_trans)
+            den = str(denominator).translate(denominator_trans)
+            label = f"{num}/{den}" if whole == 0 else f"{whole} {num}/{den}"
+        options.append(label)
+    return options
+
+
+_FREE_FEEDING_PER_GRAIN_OPTIONS = _cup_portion_options(6)
+_FREE_FEEDING_DAILY_MAX_OPTIONS = _cup_portion_options(32)
+_FREE_FEEDING_LEFTOVER_OPTIONS = [f"{grams} g" for grams in range(3, 11)]
+_FREE_FEEDING_WAIT_TIME_OPTIONS = [f"{seconds} s" for seconds in range(3, 61)]
+
+
 async def _apply_and_refresh(device, action_coro):
     await action_coro
     await device.refresh()
@@ -193,7 +216,13 @@ class PetLibroSelectEntity(PetLibroEntity[_DeviceT], RestoreEntity, SelectEntity
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
-        if self.key == "feeding_mode":
+        if self.key in (
+            "feeding_mode",
+            "free_feeding_per_grain",
+            "free_feeding_daily_max",
+            "free_feeding_leftover_weight",
+            "free_feeding_wait_seconds",
+        ):
             self._attr_current_option = None
 
         if (self.entity_description.petlibro_unit == APIKey.FEED_UNIT
@@ -364,6 +393,62 @@ DEVICE_SELECT_MAP: dict[type[Device], list[PetLibroSelectEntityDescription]] = {
             ),
             options=["Feeding Plan", "Free Feeding (Smart Feed)"],
             name="Feeding Mode",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="free_feeding_per_grain",
+            translation_key="free_feeding_per_grain",
+            icon="mdi:counter",
+            current_selection=lambda device: (
+                _FREE_FEEDING_PER_GRAIN_OPTIONS[int(round(device.free_feeding_per_grain)) - 1]
+                if device.free_feeding_per_grain is not None
+                and 1 <= int(round(device.free_feeding_per_grain)) <= len(_FREE_FEEDING_PER_GRAIN_OPTIONS)
+                else None
+            ),
+            method=lambda device, opt: device.set_free_feeding_per_grain(_FREE_FEEDING_PER_GRAIN_OPTIONS.index(opt) + 1),
+            options=_FREE_FEEDING_PER_GRAIN_OPTIONS,
+            name="Free Feeding Per-Feed Amount",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="free_feeding_daily_max",
+            translation_key="free_feeding_daily_max",
+            icon="mdi:counter",
+            current_selection=lambda device: (
+                _FREE_FEEDING_DAILY_MAX_OPTIONS[int(round(device.free_feeding_daily_max)) - 1]
+                if device.free_feeding_daily_max is not None
+                and 1 <= int(round(device.free_feeding_daily_max)) <= len(_FREE_FEEDING_DAILY_MAX_OPTIONS)
+                else None
+            ),
+            method=lambda device, opt: device.set_free_feeding_daily_max(_FREE_FEEDING_DAILY_MAX_OPTIONS.index(opt) + 1),
+            options=_FREE_FEEDING_DAILY_MAX_OPTIONS,
+            name="Free Feeding Daily Max Count",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="free_feeding_leftover_weight",
+            translation_key="free_feeding_leftover_weight",
+            icon="mdi:scale",
+            current_selection=lambda device: (
+                f"{int(round(device.free_feeding_leftover_weight))} g"
+                if device.free_feeding_leftover_weight is not None
+                and 3 <= int(round(device.free_feeding_leftover_weight)) <= 10
+                else None
+            ),
+            method=lambda device, opt: device.set_free_feeding_leftover_weight(int(opt.split()[0])),
+            options=_FREE_FEEDING_LEFTOVER_OPTIONS,
+            name="Free Feeding Leftover Threshold",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="free_feeding_wait_seconds",
+            translation_key="free_feeding_wait_seconds",
+            icon="mdi:timer-outline",
+            current_selection=lambda device: (
+                f"{int(round(device.free_feeding_wait_seconds))} s"
+                if device.free_feeding_wait_seconds is not None
+                and 3 <= int(round(device.free_feeding_wait_seconds)) <= 60
+                else None
+            ),
+            method=lambda device, opt: device.set_free_feeding_wait_seconds(int(opt.split()[0])),
+            options=_FREE_FEEDING_WAIT_TIME_OPTIONS,
+            name="Free Feeding Wait Time",
         ),
     ],
     SpaceSmartFeeder: [

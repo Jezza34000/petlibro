@@ -599,6 +599,27 @@ class PetLibroAPI:
         """Get Free Feeding (Smart Feed) mode settings: per-feed amount, daily max, leftover threshold, wait time."""
         return await self.session.post_serial("/device/device/getFreeFeedingSetting", serial)
 
+    async def set_free_feeding_setting(
+        self, serial: str, free_per_grain_num: int, free_daily_max_num: int
+    ) -> JSON:
+        """Set Free Feeding per-feed amount and daily max count."""
+        return await self.session.post("/device/device/updateFreeFeedingSetting", json={
+            "deviceSn": serial,
+            "freePerGrainNum": free_per_grain_num,
+            "freeDailyMaxNum": free_daily_max_num,
+        })
+
+    async def set_free_feeding_param_setting(
+        self, serial: str, *, free_leftover_weight: int | None = None, free_wait_seconds: int | None = None
+    ) -> JSON:
+        """Set Free Feeding leftover threshold and/or wait time."""
+        payload: Dict[str, Any] = {"deviceSn": serial}
+        if free_leftover_weight is not None:
+            payload["freeLeftoverWeight"] = free_leftover_weight
+        if free_wait_seconds is not None:
+            payload["freeWaitSeconds"] = free_wait_seconds
+        return await self.session.post("/device/device/updateFreeFeedingParamSetting", json=payload)
+
     async def set_feeding_mode(self, serial: str, mode: str) -> None:
         """Set the device's feeding mode (e.g. 'FREE' for Free/Smart Feeding)."""
         await self.session.post("/device/device/updateFeedingMode", json={

@@ -256,26 +256,38 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
     @property
     def free_feeding_per_grain(self) -> float | None:
         """Return the amount dispensed per Free Feeding (Smart Feed) top-up."""
-        value = self._data.get("freeFeedingSetting", {}).get("freePerGrainNum")
-        return float(value) if isinstance(value, (int, float)) else None
+        for section in ("freeFeedingSetting", "dataRealInfo", "realInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("freePerGrainNum"))
+            if value is not None:
+                return value
+        return None
 
     @property
     def free_feeding_daily_max(self) -> float | None:
         """Return the max number of Free Feeding top-ups allowed per day."""
-        value = self._data.get("freeFeedingSetting", {}).get("freeDailyMaxNum")
-        return float(value) if isinstance(value, (int, float)) else None
+        for section in ("freeFeedingSetting", "dataRealInfo", "realInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("freeDailyMaxNum"))
+            if value is not None:
+                return value
+        return None
 
     @property
     def free_feeding_leftover_weight(self) -> float | None:
         """Return the minimum food-left threshold that pauses Free Feeding."""
-        value = self._data.get("freeFeedingSetting", {}).get("freeLeftoverWeight")
-        return float(value) if isinstance(value, (int, float)) else None
+        for section in ("freeFeedingSetting", "dataRealInfo", "realInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("freeLeftoverWeight"))
+            if value is not None:
+                return value
+        return None
 
     @property
     def free_feeding_wait_seconds(self) -> float | None:
         """Return the wait time (seconds) Free Feeding uses between checks."""
-        value = self._data.get("freeFeedingSetting", {}).get("freeWaitSeconds")
-        return float(value) if isinstance(value, (int, float)) else None
+        for section in ("freeFeedingSetting", "dataRealInfo", "realInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("freeWaitSeconds"))
+            if value is not None:
+                return value
+        return None
 
     @property
     def feeding_mode(self) -> str | None:
@@ -472,6 +484,52 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
         except aiohttp.ClientError as err:
             _LOGGER.error(f"Failed to enable Plan feeding mode for {self.serial}: {err}")
             raise PetLibroAPIError(f"Error enabling Plan feeding mode: {err}")
+
+    async def set_free_feeding_per_grain(self, value: int) -> None:
+        """Set the Free Feeding per-feed amount (in 1/12 cup portions)."""
+        per_grain = int(value)
+        daily_max = int(round(self.free_feeding_daily_max)) if self.free_feeding_daily_max is not None else 1
+        _LOGGER.debug(f"Setting free feeding per-grain to {per_grain} (daily max {daily_max}) for {self.serial}")
+        try:
+            await self.api.set_free_feeding_setting(self.serial, per_grain, daily_max)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set free feeding per-grain for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting free feeding per-grain: {err}")
+
+    async def set_free_feeding_daily_max(self, value: int) -> None:
+        """Set the Free Feeding daily max count (in 1/12 cup portions)."""
+        daily_max = int(value)
+        per_grain = int(round(self.free_feeding_per_grain)) if self.free_feeding_per_grain is not None else 1
+        _LOGGER.debug(f"Setting free feeding daily max to {daily_max} (per-grain {per_grain}) for {self.serial}")
+        try:
+            await self.api.set_free_feeding_setting(self.serial, per_grain, daily_max)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set free feeding daily max for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting free feeding daily max: {err}")
+
+    async def set_free_feeding_leftover_weight(self, value: int) -> None:
+        """Set the Free Feeding leftover threshold (in grams)."""
+        weight = int(value)
+        _LOGGER.debug(f"Setting free feeding leftover threshold to {weight}g for {self.serial}")
+        try:
+            await self.api.set_free_feeding_param_setting(self.serial, free_leftover_weight=weight)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set free feeding leftover threshold for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting free feeding leftover threshold: {err}")
+
+    async def set_free_feeding_wait_seconds(self, value: int) -> None:
+        """Set the Free Feeding wait time (in seconds)."""
+        seconds = int(value)
+        _LOGGER.debug(f"Setting free feeding wait time to {seconds}s for {self.serial}")
+        try:
+            await self.api.set_free_feeding_param_setting(self.serial, free_wait_seconds=seconds)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set free feeding wait time for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting free feeding wait time: {err}")
 
     async def feeding_plan_toggle(self, plan: dict) -> None:
         """Enable or disable a feeding plan via the calendar API."""

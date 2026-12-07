@@ -32,18 +32,6 @@
       "radar_sensing_level": {
         "name": "Radar Sensing Level"
       },
-      "free_feeding_per_grain": {
-        "name": "Free Feeding Per-Feed Amount"
-      },
-      "free_feeding_daily_max": {
-        "name": "Free Feeding Daily Max Count"
-      },
-      "free_feeding_leftover_weight": {
-        "name": "Free Feeding Leftover Threshold"
-      },
-      "free_feeding_wait_seconds": {
-        "name": "Free Feeding Wait Time"
-      },
       "bowl_mode": {
         "name": "Bowl Mode"
       },
@@ -125,6 +113,18 @@
     "select": {
       "feeding_mode": {
         "name": "Feeding Mode"
+      },
+      "free_feeding_per_grain": {
+        "name": "Free Feeding Per-Feed Amount"
+      },
+      "free_feeding_daily_max": {
+        "name": "Free Feeding Daily Max Count"
+      },
+      "free_feeding_leftover_weight": {
+        "name": "Free Feeding Leftover Threshold"
+      },
+      "free_feeding_wait_seconds": {
+        "name": "Free Feeding Wait Time"
       }
     }
   }

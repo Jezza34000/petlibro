@@ -394,6 +394,18 @@ currently active - it is not itself a signal of whether Free Feeding is enabled.
 
 `freeLeftoverWeight` is reported in grams.
 
+### POST /device/device/updateFreeFeedingSetting (Granary 2 Vision)
+
+Update Free Feeding per-feed amount (`1`-`6` portions of 1/12 cup) and daily max (`1`-`32` portions of 1/12 cup). Both fields are sent together:
+
+**Body:** `{"deviceSn": "<sn>", "freePerGrainNum": 1, "freeDailyMaxNum": 2}`
+
+### POST /device/device/updateFreeFeedingParamSetting (Granary 2 Vision)
+
+Update Free Feeding advanced parameters:
+- `freeLeftoverWeight` (`3`-`10` g): `{"deviceSn": "<sn>", "freeLeftoverWeight": 4}`
+- `freeWaitSeconds` (`3`-`60` s, unconfirmed/assumed endpoint parameter): `{"deviceSn": "<sn>", "freeWaitSeconds": 4}`
+
 ### Granary 2 Vision bowl telemetry
 
 `POST /data/data/realInfo` also reports the current bowl contents and the capacity used by

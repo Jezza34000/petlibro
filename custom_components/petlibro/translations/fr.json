@@ -425,6 +425,18 @@
             "feeding_mode": {
                 "name": "Mode d'alimentation"
             },
+            "free_feeding_per_grain": {
+                "name": "Quantité par repas (alimentation libre)"
+            },
+            "free_feeding_daily_max": {
+                "name": "Maximum quotidien (alimentation libre)"
+            },
+            "free_feeding_leftover_weight": {
+                "name": "Seuil de reste (alimentation libre)"
+            },
+            "free_feeding_wait_seconds": {
+                "name": "Délai d'attente (alimentation libre)"
+            },
             "pet_sex": {
                 "name": "Sexe",
                 "state": {

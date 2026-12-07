@@ -190,7 +190,6 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                 "right_remaining_food_weight",
                 "auto_feed_max_weight",
                 "portion_to_gram_ratio",
-                "free_feeding_leftover_weight",
             ):
                 return UnitOfMass.GRAMS
             case key if key in (
@@ -217,7 +216,6 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                 "right_remaining_food_weight",
                 "auto_feed_max_weight",
                 "portion_to_gram_ratio",
-                "free_feeding_leftover_weight",
             ):
                 feed_unit = getattr(self.member, "feedUnitType", None)
                 if feed_unit == Unit.OUNCES:
@@ -704,40 +702,6 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             icon="mdi:radar",
             name="Radar Sensing Level",
             should_report=lambda device: device.radar_sensing_level is not None
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="free_feeding_per_grain",
-            translation_key="free_feeding_per_grain",
-            icon="mdi:counter",
-            name="Free Feeding Per-Feed Amount",
-            should_report=lambda device: device.free_feeding_per_grain is not None
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="free_feeding_daily_max",
-            translation_key="free_feeding_daily_max",
-            icon="mdi:counter",
-            name="Free Feeding Daily Max Count",
-            should_report=lambda device: device.free_feeding_daily_max is not None
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="free_feeding_leftover_weight",
-            translation_key="free_feeding_leftover_weight",
-            icon="mdi:scale",
-            name="Free Feeding Leftover Threshold",
-            native_unit_of_measurement=UnitOfMass.GRAMS,
-            device_class=SensorDeviceClass.WEIGHT,
-            state_class=SensorStateClass.MEASUREMENT,
-            should_report=lambda device: device.free_feeding_leftover_weight is not None
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="free_feeding_wait_seconds",
-            translation_key="free_feeding_wait_seconds",
-            icon="mdi:timer-outline",
-            name="Free Feeding Wait Time",
-            native_unit_of_measurement="s",
-            device_class=SensorDeviceClass.DURATION,
-            state_class=SensorStateClass.MEASUREMENT,
-            should_report=lambda device: device.free_feeding_wait_seconds is not None
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="bowl_mode",
