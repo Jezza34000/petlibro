@@ -704,14 +704,6 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             should_report=lambda device: device.radar_sensing_level is not None
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="bowl_mode",
-            translation_key="bowl_mode",
-            icon="mdi:bowl",
-            name="Bowl Mode",
-            entity_category=EntityCategory.DIAGNOSTIC,
-            should_report=lambda device: device.bowl_mode is not None
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="remaining_food_weight",
             translation_key="remaining_food_weight",
             icon="mdi:scale",
@@ -1710,6 +1702,11 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
 }
 
 
+# Sensors inherited from GranarySmartCameraFeeder that are not exposed for
+# the Granary 2 Vision Feeder (PLAF205).
+_GRANARY_2_VISION_EXCLUDED_SENSORS = frozenset({"child_lock_switch"})
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -1747,6 +1744,11 @@ async def async_setup_entry(
                 for device_type, entity_descriptions in DEVICE_SENSOR_MAP.items()
                 if isinstance(device, device_type)
                 for description in entity_descriptions
+                if not (
+                    isinstance(device, Granary2VisionFeeder)
+                    and device_type is not Granary2VisionFeeder
+                    and description.key in _GRANARY_2_VISION_EXCLUDED_SENSORS
+                )
             ]
         )
         disable_unsupported_entity_entries(hass, Platform.SENSOR, entities)

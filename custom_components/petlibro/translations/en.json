@@ -325,9 +325,6 @@
             "radar_sensing_level": {
                 "name": "Radar Sensing Level"
             },
-            "bowl_mode": {
-                "name": "Bowl Mode"
-            },
             "remaining_food_weight": {
                 "name": "Food in Bowl"
             },
