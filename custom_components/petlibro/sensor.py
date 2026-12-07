@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from logging import getLogger
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from .const import DOMAIN, VALID_UNIT_TYPES, Unit, APIKey as API
 from homeassistant.components.sensor.const import SensorStateClass, SensorDeviceClass
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
@@ -80,7 +80,7 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
         self._last_sensor_state = {}
 
     @property
-    def native_value(self) -> float | datetime | str | None:
+    def native_value(self) -> float | datetime | date | str | None:
         """Return the state."""        
         match self.key:
             case "today_eating_time":
@@ -834,6 +834,20 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             should_report=lambda device: device.portion_to_gram_ratio is not None
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_clean_date",
+            translation_key="last_clean_date",
+            icon="mdi:calendar-check",
+            name="Last Clean Date",
+            device_class=SensorDeviceClass.DATE,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_desiccant_date",
+            translation_key="last_desiccant_date",
+            icon="mdi:calendar-check",
+            name="Last Desiccant Replacement Date",
+            device_class=SensorDeviceClass.DATE,
         ),
     ],
     OneRFIDSmartFeeder: [

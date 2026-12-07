@@ -348,6 +348,13 @@ DEVICE_BUTTON_MAP: dict[type[Device], list[PetLibroButtonEntityDescription]] = {
         ),
     ],
     Granary2VisionFeeder: [
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="cleaning_done",
+            translation_key="cleaning_done",
+            icon="mdi:broom",
+            set_fn=lambda device: device.set_cleaning_reset(),
+            name="Cleaning Done",
+        ),
     ],
     OneRFIDSmartFeeder: [
         PetLibroButtonEntityDescription[OneRFIDSmartFeeder](

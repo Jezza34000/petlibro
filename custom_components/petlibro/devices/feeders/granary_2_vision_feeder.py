@@ -1,4 +1,5 @@
 import aiohttp
+from datetime import date
 from logging import getLogger
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,16 @@ def _numeric_value(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
+
+
+def _parse_iso_date(value: object) -> date | None:
+    """Parse an ISO YYYY-MM-DD string into a date object, or return None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        return None
 
 
 class Granary2VisionFeeder(GranarySmartCameraFeeder):
@@ -76,6 +87,22 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
             })
         except PetLibroAPIError as err:
             _LOGGER.error(f"Error refreshing calendar feeding plan list for Granary2VisionFeeder: {err}")
+
+        try:
+            maintain_cleaning = await self.api.device_maintain(self.serial, "MACHINE_CLEANING")
+            self.update_data({
+                "machineCleaningMaintain": maintain_cleaning or {},
+            })
+        except PetLibroAPIError as err:
+            _LOGGER.error(f"Error refreshing cleaning maintenance info for Granary2VisionFeeder: {err}")
+
+        try:
+            desiccant_records = await self.api.device_maintenance_record(self.serial, "DESICCANT")
+            self.update_data({
+                "desiccantMaintenanceRecord": desiccant_records or [],
+            })
+        except PetLibroAPIError as err:
+            _LOGGER.error(f"Error refreshing desiccant maintenance records for Granary2VisionFeeder: {err}")
 
     def _device_timezone_name(self) -> str:
         """Return the device's IANA timezone name, falling back to Home Assistant's timezone."""
@@ -332,6 +359,41 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
         return value if isinstance(value, bool) else None
 
     @property
+    def cleaning_cycle(self) -> float | None:
+        """Return the machine cleaning frequency in days."""
+        maintain_freq = _numeric_value(self._data.get("machineCleaningMaintain", {}).get("frequency"))
+        if maintain_freq is not None:
+            return maintain_freq
+        for section in ("dataRealInfo", "realInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("machineCleaningFrequency"))
+            if value is not None:
+                return value
+        return None
+
+    @property
+    def desiccant_frequency(self) -> float | None:
+        """Return the desiccant replacement frequency in days."""
+        for section in ("dataRealInfo", "realInfo"):
+            value = _numeric_value((self._data.get(section) or {}).get("changeDesiccantFrequency"))
+            if value is not None:
+                return value
+        return None
+
+    @property
+    def last_clean_date(self) -> date | None:
+        """Return the date of the last machine cleaning."""
+        return _parse_iso_date(self._data.get("machineCleaningMaintain", {}).get("lastRecord"))
+
+    @property
+    def last_desiccant_date(self) -> date | None:
+        """Return the date of the most recent desiccant replacement."""
+        records = self._data.get("desiccantMaintenanceRecord", [])
+        if not isinstance(records, list):
+            return None
+        dates = [parsed for item in records if (parsed := _parse_iso_date(item)) is not None]
+        return max(dates) if dates else None
+
+    @property
     def camera_auth_info(self) -> str | None:
         """Return the Kalay/TUTK per-device camera auth info string.
 
@@ -447,3 +509,35 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
         await self.api.feeding_plan_calendar_update(
             self.serial, plan, self._today_execution_day()
         )
+
+    async def set_cleaning_cycle(self, value: float) -> None:
+        """Set the machine cleaning frequency in days."""
+        frequency = int(round(value))
+        _LOGGER.debug(f"Setting cleaning cycle to {frequency} for {self.serial}")
+        try:
+            await self.api.set_cleaning_cycle(self.serial, frequency, "MACHINE_CLEANING")
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set cleaning cycle for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting cleaning cycle: {err}")
+
+    async def set_desiccant_cycle(self, value: float) -> None:
+        """Set the desiccant replacement frequency in days."""
+        frequency = int(round(value))
+        _LOGGER.debug(f"Setting desiccant frequency to {frequency} for {self.serial}")
+        try:
+            await self.api.set_desiccant_cycle(self.serial, frequency, "DESICCANT")
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to set desiccant cycle for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error setting desiccant cycle: {err}")
+
+    async def set_cleaning_reset(self) -> None:
+        """Reset the machine cleaning counter."""
+        _LOGGER.debug(f"Triggering machine cleaning reset for {self.serial}")
+        try:
+            await self.api.set_cleaning_reset(self.serial)
+            await self.refresh()
+        except aiohttp.ClientError as err:
+            _LOGGER.error(f"Failed to trigger machine cleaning reset for {self.serial}: {err}")
+            raise PetLibroAPIError(f"Error triggering machine cleaning reset: {err}")

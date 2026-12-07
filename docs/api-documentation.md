@@ -668,6 +668,21 @@ All endpoints below take a JSON body with `"deviceSn": "<serial>"` plus paramete
 
 **Keys:** `DESICCANT`, `MACHINE_CLEANING`, `FILTER_ELEMENT`
 
+### POST /device/device/machineCleaningReset
+**Body:** `{"deviceSn": "<sn>", "requestId": "<uuid>", "timeout": 5000}`
+
+Reset the machine cleaning cycle counter and record today's cleaning date.
+
+### GET /device/device/maintain
+**Query:** `deviceSn=<sn>&key=MACHINE_CLEANING`
+
+Returns maintenance summary including `key`, `days`, `frequency`, `lastRecord` (`YYYY-MM-DD`), and `percent`.
+
+### GET /device/device/maintenanceRecord
+**Query:** `deviceSn=<sn>&key=DESICCANT`
+
+Returns a JSON array of maintenance completion date strings (`YYYY-MM-DD`), ordered most recent first.
+
 ### POST /device/setting/baseInfo
 **Body:** `{"id": "<sn>"}` - Get base info
 

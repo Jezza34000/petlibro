@@ -285,6 +285,32 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
             method=lambda device, value: device.set_sound_level(value),
             name="Sound Level",
         ),
+        PetLibroNumberEntityDescription[Granary2VisionFeeder](
+            key="cleaning_cycle",
+            translation_key="cleaning_cycle",
+            icon="mdi:calendar-alert",
+            native_unit_of_measurement="Days",
+            mode=NumberMode.BOX,
+            native_max_value=60,
+            native_min_value=1,
+            native_step=1,
+            value_fn=lambda device: device.cleaning_cycle,
+            method=lambda device, value: device.set_cleaning_cycle(value),
+            name="Clean Cycle Frequency",
+        ),
+        PetLibroNumberEntityDescription[Granary2VisionFeeder](
+            key="desiccant_frequency",
+            translation_key="desiccant_frequency",
+            icon="mdi:calendar-alert",
+            native_unit_of_measurement="Days",
+            mode=NumberMode.BOX,
+            native_max_value=30,
+            native_min_value=1,
+            native_step=1,
+            value_fn=lambda device: device.desiccant_frequency,
+            method=lambda device, value: device.set_desiccant_cycle(value),
+            name="Desiccant Frequency",
+        ),
     ],
     OneRFIDSmartFeeder: [
         PetLibroNumberEntityDescription[OneRFIDSmartFeeder](
@@ -586,6 +612,11 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
     ],
 }
 
+_GRANARY_2_VISION_EXCLUDED_NUMBERS = frozenset({
+    "desiccant_frequency",
+})
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,  # Use ConfigEntry
@@ -627,6 +658,11 @@ async def async_setup_entry(
                 for device_type, entity_descriptions in DEVICE_NUMBER_MAP.items()
                 if isinstance(device, device_type)
                 for description in entity_descriptions
+                if not (
+                    isinstance(device, Granary2VisionFeeder)
+                    and device_type is not Granary2VisionFeeder
+                    and description.key in _GRANARY_2_VISION_EXCLUDED_NUMBERS
+                )
             ]
         )
 

@@ -221,6 +221,9 @@
             "last_clean_date": {
                 "name": "Last Clean Date"
             },
+            "last_desiccant_date": {
+                "name": "Last Desiccant Replacement Date"
+            },
             "next_clean_date": {
                 "name": "Next Clean Date"
             },
@@ -444,6 +447,9 @@
             "cleaning_reset": {
                 "name": "Cleaning Reset"
             },
+            "cleaning_done": {
+                "name": "Cleaning Done"
+            },
             "filter_reset": {
                 "name": "Filter Reset"
             },
@@ -543,6 +549,9 @@
             },
             "desiccant_cycle": {
                 "name": "Desiccant Cycle"
+            },
+            "desiccant_frequency": {
+                "name": "Desiccant Frequency"
             },
             "lid_close_time": {
                 "name": "Lid Close Time"

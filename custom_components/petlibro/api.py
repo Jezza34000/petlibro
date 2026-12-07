@@ -606,6 +606,22 @@ class PetLibroAPI:
             "mode": mode
         })
 
+    async def device_maintain(self, serial: str, key: str) -> Dict[str, Any]:
+        """Get maintenance summary for a device (e.g. MACHINE_CLEANING, DESICCANT)."""
+        response = await self.session.get(
+            "/device/device/maintain",
+            params={"deviceSn": serial, "key": key},
+        )
+        return response if isinstance(response, dict) else {}
+
+    async def device_maintenance_record(self, serial: str, key: str) -> List[str]:
+        """Get maintenance record history dates (YYYY-MM-DD) for a device."""
+        response = await self.session.get(
+            "/device/device/maintenanceRecord",
+            params={"deviceSn": serial, "key": key},
+        )
+        return [item for item in response if isinstance(item, str)] if isinstance(response, list) else []
+
     async def device_tutk_info(self, serial: str) -> Dict[str, Any]:
         """Get Kalay/TUTK P2P camera credentials (UID, auth token, app URL) for a camera-equipped device.
 

@@ -70,6 +70,12 @@
       },
       "portion_to_gram_ratio": {
         "name": "Grams per Portion"
+      },
+      "last_clean_date": {
+        "name": "Last Clean Date"
+      },
+      "last_desiccant_date": {
+        "name": "Last Desiccant Replacement Date"
       }
     },
     "switch": {
@@ -80,9 +86,20 @@
         "name": "Sound"
       }
     },
+    "button": {
+      "cleaning_done": {
+        "name": "Cleaning Done"
+      }
+    },
     "number": {
       "sound_level": {
         "name": "Volume Level"
+      },
+      "cleaning_cycle": {
+        "name": "Clean Cycle Frequency"
+      },
+      "desiccant_frequency": {
+        "name": "Desiccant Frequency"
       }
     },
     "binary_sensor": {

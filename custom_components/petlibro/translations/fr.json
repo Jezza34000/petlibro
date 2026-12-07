@@ -178,6 +178,12 @@
             "remaining_cleaning_days": {
                 "name": "Jours de nettoyage restants"
             },
+            "last_clean_date": {
+                "name": "Date du dernier nettoyage"
+            },
+            "last_desiccant_date": {
+                "name": "Date du dernier remplacement du dessicant"
+            },
             "resolution": {
                 "name": "Résolution de la caméra"
             },
@@ -323,6 +329,9 @@
             "ring_bell": {
                 "name": "Sonnerie"
             },
+            "cleaning_done": {
+                "name": "Nettoyage effectué"
+            },
             "rotate_food_bowl": {
                 "name": "Bol de nourriture tournante"
             }
@@ -362,6 +371,12 @@
         "number": {
             "sound_level": {
                 "name": "Niveau de volume"
+            },
+            "cleaning_cycle": {
+                "name": "Fréquence du cycle de nettoyage"
+            },
+            "desiccant_frequency": {
+                "name": "Fréquence de remplacement du dessicant"
             },
             "desiccant_cycle": {
                 "name": "Fréquence dessicante"
