@@ -139,20 +139,6 @@ DEVICE_SWITCH_MAP: dict[type[Device], list[PetLibroSwitchEntityDescription]] = {
             name="AI Pet Detection",
         ),
         PetLibroSwitchEntityDescription[Granary2VisionFeeder](
-            key="human_detection_switch",
-            translation_key="human_detection_switch",
-            icon="mdi:human",
-            set_fn=lambda device, value: device.set_human_detection_switch(value),
-            name="Human Detection",
-        ),
-        PetLibroSwitchEntityDescription[Granary2VisionFeeder](
-            key="human_blur_enabled",
-            translation_key="human_blur",
-            icon="mdi:blur",
-            set_fn=lambda device, value: device.set_human_blur(value),
-            name="Human Blur",
-        ),
-        PetLibroSwitchEntityDescription[Granary2VisionFeeder](
             key="meal_call_switch",
             translation_key="meal_call_switch",
             icon="mdi:bullhorn-outline",

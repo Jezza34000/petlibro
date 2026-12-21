@@ -376,19 +376,6 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
             method=lambda device, value: device.set_free_feeding_leftover_weight(value),
             name="Free Feeding Leftover Threshold",
         ),
-        PetLibroNumberEntityDescription[Granary2VisionFeeder](
-            key="motion_sensitivity_level",
-            translation_key="motion_sensitivity_level",
-            icon="mdi:motion-sensor",
-            mode=NumberMode.SLIDER,
-            native_min_value=0,
-            native_max_value=10,
-            native_step=1,
-            entity_category=EntityCategory.CONFIG,
-            value_fn=lambda device: device.motion_sensitivity_level,
-            method=lambda device, value: device.set_motion_sensitivity_level(value),
-            name="Motion Sensitivity",
-        ),
     ],
     OneRFIDSmartFeeder: [
         PetLibroNumberEntityDescription[OneRFIDSmartFeeder](
