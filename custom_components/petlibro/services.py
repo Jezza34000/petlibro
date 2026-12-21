@@ -212,8 +212,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         device = _get_feeder(hass, call.data[_DEVICE_ID])
         enable: bool = call.data[_ENABLE]
 
-        await device.api.set_feeding_plan(device.serial, enable)
-        await device.refresh()
+        if hasattr(device, "set_plan_feeding_mode"):
+            await device.set_feeding_plan(enable)
+        else:
+            await device.api.set_feeding_plan(device.serial, enable)
+            await device.refresh()
         _LOGGER.debug("Toggled entire feeding schedule to %s on %s", enable, device.name)
 
     hass.services.async_register(DOMAIN, SERVICE_TOGGLE_FEEDING_SCHEDULE, handle_toggle_feeding_schedule)
@@ -225,7 +228,10 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         device = _get_feeder(hass, call.data[_DEVICE_ID])
         enable: bool = call.data[_ENABLE]
 
-        await device.api.feeding_plan_today_all(device.serial, enable)
+        if hasattr(device, "feeding_plan_today_toggle_all"):
+            await device.feeding_plan_today_toggle_all(enable)
+        else:
+            await device.api.feeding_plan_today_all(device.serial, enable)
         await device.refresh()
         _LOGGER.debug("Toggled today's schedule to %s on %s", enable, device.name)
 

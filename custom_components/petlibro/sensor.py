@@ -105,16 +105,24 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                 "last_feed_quantity_weight",
                 "next_feed_quantity_weight"
             ):
+                portion = getattr(self.device, key.removesuffix("_weight"), None)
+                if portion is None:
+                    return None
+                if isinstance(self.device, Granary2VisionFeeder):
+                    return round(portion * self.device.grams_per_portion, 1)
                 return Unit.convert_feed(
-                    getattr(self.device, key.removesuffix("_weight"), 0) * self.device.feed_conv_factor, 
+                    portion * self.device.feed_conv_factor,
                     None, Unit.GRAMS, True)
             case key if key in (
                 "today_feeding_quantity_volume",
                 "last_feed_quantity_volume",
                 "next_feed_quantity_volume"
             ):
+                portion = getattr(self.device, key.removesuffix("_volume"), None)
+                if portion is None:
+                    return None
                 return Unit.convert_feed(
-                    getattr(self.device, key.removesuffix("_volume"), 0) * self.device.feed_conv_factor, 
+                    portion * self.device.feed_conv_factor,
                     None, Unit.MILLILITERS, True)
             case _:
                 if self.entity_description.should_report(self.device):
@@ -185,6 +193,7 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                 "today_feeding_quantity_weight",
                 "last_feed_quantity_weight",
                 "next_feed_quantity_weight",
+                "today_eating_amount",
                 "remaining_food_weight",
                 "left_remaining_food_weight",
                 "right_remaining_food_weight",
@@ -211,6 +220,7 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
             ):
                 return getattr(UnitOfMass, self.member.feedUnitType.name, None)
             case key if key in (
+                "today_eating_amount",
                 "remaining_food_weight",
                 "left_remaining_food_weight",
                 "right_remaining_food_weight",
@@ -255,10 +265,18 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                     }
             case key if key in (
                 "today_feeding_quantity_weight",
-                "last_feed_quantity_weight", 
+                "last_feed_quantity_weight",
                 "next_feed_quantity_weight",
             ):
-                portion = getattr(self.device, key.removesuffix("_weight"), 0)
+                portion = getattr(self.device, key.removesuffix("_weight"), None)
+                if portion is None:
+                    return {}
+                if isinstance(self.device, Granary2VisionFeeder):
+                    grams = round(portion * self.device.grams_per_portion, 1)
+                    return {
+                        Unit.GRAMS.symbol: grams,
+                        Unit.OUNCES.symbol: round(grams * 0.03527396, 2),
+                    }
                 return {
                     unit.symbol: Unit.convert_feed(portion * self.device.feed_conv_factor, None, unit, True)
                     for unit in (Unit.GRAMS, Unit.OUNCES)
@@ -268,11 +286,30 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                 "last_feed_quantity_volume",
                 "next_feed_quantity_volume"
             ):
-                portion = getattr(self.device, key.removesuffix("_volume"), 0)
+                portion = getattr(self.device, key.removesuffix("_volume"), None)
+                if portion is None:
+                    return {}
                 return {
                     unit.symbol: Unit.convert_feed(portion * self.device.feed_conv_factor, None, unit, True)
                     for unit in (Unit.CUPS, Unit.MILLILITERS)
                 }
+            case "today_eating_amount":
+                if isinstance(self.device, Granary2VisionFeeder):
+                    pets = self.device.today_eating_pets
+                    if pets:
+                        return {"pets": pets}
+            case key if key in ("last_eating_time", "last_eating_pet"):
+                if isinstance(self.device, Granary2VisionFeeder) and (record := self.device.last_eating_record):
+                    attrs = {
+                        "record_id": record.get("id"),
+                        "pet_id": record.get("petId"),
+                        "pet_name": record.get("petName"),
+                        "event_type": record.get("eventType"),
+                        "content": record.get("content"),
+                    }
+                    if record.get("intake") is not None:
+                        attrs["intake"] = record.get("intake")
+                    return {k: v for k, v in attrs.items() if v is not None}
             case key if key in (
                 "remaining_water",
                 "today_drinking_amount",
@@ -283,6 +320,18 @@ class PetLibroSensorEntity(PetLibroEntity[_DeviceT], SensorEntity):
                     unit.symbol: VolumeConverter.convert(getattr(self.device, key, 0), UnitOfVolume.MILLILITERS, unit.symbol)
                     for unit in VALID_UNIT_TYPES[API.WATER_UNIT] if unit
                 }
+        if self.key == "wifi_ssid" and isinstance(self.device, Granary2VisionFeeder):
+            camera_attributes = {
+                attr: getattr(self.device, attr, None)
+                for attr in (
+                    "wifi_rssi_level",
+                    "camera_id",
+                    "camera_auth_info",
+                    "tutk_user_token",
+                    "tutk_app_url",
+                )
+            }
+            return {**(super().extra_state_attributes or {}), **camera_attributes}
         if self.key == "wifi_ssid" and (
             isinstance(self.device, GranarySmartCameraFeeder)
             or getattr(self.device, "camera_auth_info", None) is not None
@@ -697,11 +746,203 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
     ],
     Granary2VisionFeeder: [
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="radar_sensing_level",
-            translation_key="radar_sensing_level",
-            icon="mdi:radar",
-            name="Radar Sensing Level",
-            should_report=lambda device: device.radar_sensing_level is not None
+            key="wifi_ssid",
+            translation_key="wifi_ssid",
+            icon="mdi:wifi",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Wi-Fi SSID",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="wifi_rssi",
+            translation_key="wifi_rssi",
+            icon="mdi:wifi",
+            native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+            device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Wi-Fi Signal Strength",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="battery_state",
+            translation_key="battery_state",
+            icon="mdi:battery",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Backup Battery State",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="electric_quantity",
+            translation_key="electric_quantity",
+            icon="mdi:battery",
+            native_unit_of_measurement=PERCENTAGE,
+            device_class=SensorDeviceClass.BATTERY,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Backup Battery",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="running_state",
+            translation_key="running_state",
+            icon="mdi:state-machine",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Running State",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="weight_state",
+            translation_key="weight_state",
+            icon="mdi:scale-balance",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Scale State",
+            should_report=lambda device: device.weight_state is not None,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="exception_message",
+            translation_key="exception_message",
+            icon="mdi:alert-circle-outline",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            name="Exception Message",
+            should_report=lambda device: bool(device.exception_message),
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="remaining_desiccant",
+            translation_key="remaining_desiccant",
+            icon="mdi:package",
+            native_unit_of_measurement=UnitOfTime.DAYS,
+            device_class=SensorDeviceClass.DURATION,
+            state_class=SensorStateClass.MEASUREMENT,
+            name="Remaining Desiccant Days",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="remaining_cleaning_days",
+            translation_key="remaining_cleaning_days",
+            icon="mdi:broom",
+            native_unit_of_measurement=UnitOfTime.DAYS,
+            device_class=SensorDeviceClass.DURATION,
+            state_class=SensorStateClass.MEASUREMENT,
+            name="Remaining Cleaning Days",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_clean_date",
+            translation_key="last_clean_date",
+            icon="mdi:calendar-check",
+            name="Last Clean Date",
+            device_class=SensorDeviceClass.DATE,
+            entity_category=EntityCategory.DIAGNOSTIC,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_desiccant_date",
+            translation_key="last_desiccant_date",
+            icon="mdi:calendar-check",
+            name="Last Desiccant Replacement Date",
+            device_class=SensorDeviceClass.DATE,
+            entity_category=EntityCategory.DIAGNOSTIC,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="today_feeding_quantity_weight",
+            translation_key="today_feeding_quantity_weight",
+            name="Today's Feeding Quantity (Weight)",
+            icon="mdi:scale",
+            device_class=SensorDeviceClass.WEIGHT,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            petlibro_unit=API.FEED_UNIT,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="today_feeding_quantity_volume",
+            translation_key="today_feeding_quantity_volume",
+            name="Today's Feeding Quantity (Volume)",
+            icon="mdi:scale",
+            device_class=SensorDeviceClass.VOLUME,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            petlibro_unit=API.FEED_UNIT,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="today_feeding_times",
+            translation_key="today_feeding_times",
+            icon="mdi:history",
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            name="Today's Feeding Times",
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="today_eating_amount",
+            translation_key="today_eating_amount",
+            icon="mdi:bowl-mix",
+            name="Today's Food Consumed",
+            native_unit_of_measurement=UnitOfMass.GRAMS,
+            device_class=SensorDeviceClass.WEIGHT,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            should_report=lambda device: device.today_eating_amount is not None,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="today_eating_times",
+            translation_key="today_eating_times",
+            icon="mdi:counter",
+            name="Today's Eating Times",
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            should_report=lambda device: device.today_eating_times is not None,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_feed_time",
+            translation_key="last_feed_time",
+            icon="mdi:history",
+            name="Last Feed Time",
+            device_class=SensorDeviceClass.TIMESTAMP,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_feed_quantity_weight",
+            translation_key="last_feed_quantity_weight",
+            name="Last Feed Quantity (Weight)",
+            icon="mdi:history",
+            device_class=SensorDeviceClass.WEIGHT,
+            state_class=SensorStateClass.MEASUREMENT,
+            petlibro_unit=API.FEED_UNIT,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_feed_quantity_volume",
+            translation_key="last_feed_quantity_volume",
+            name="Last Feed Quantity (Volume)",
+            icon="mdi:history",
+            device_class=SensorDeviceClass.VOLUME,
+            state_class=SensorStateClass.TOTAL,
+            petlibro_unit=API.FEED_UNIT,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_eating_time",
+            translation_key="last_eating_time",
+            icon="mdi:clock-check-outline",
+            name="Last Eating Time",
+            device_class=SensorDeviceClass.TIMESTAMP,
+            should_report=lambda device: device.last_eating_time is not None,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="last_eating_pet",
+            translation_key="last_eating_pet",
+            icon="mdi:cat",
+            name="Last Eating Pet",
+            should_report=lambda device: device.last_eating_pet is not None,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="next_feed_time",
+            translation_key="next_feed_time",
+            icon="mdi:calendar-arrow-right",
+            name="Next Feed Time",
+            device_class=SensorDeviceClass.TIMESTAMP,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="next_feed_quantity_weight",
+            translation_key="next_feed_quantity_weight",
+            name="Next Feed Quantity (Weight)",
+            icon="mdi:calendar-arrow-right",
+            device_class=SensorDeviceClass.WEIGHT,
+            state_class=SensorStateClass.MEASUREMENT,
+            petlibro_unit=API.FEED_UNIT,
+        ),
+        PetLibroSensorEntityDescription[Granary2VisionFeeder](
+            key="next_feed_quantity_volume",
+            translation_key="next_feed_quantity_volume",
+            name="Next Feed Quantity (Volume)",
+            icon="mdi:calendar-arrow-right",
+            device_class=SensorDeviceClass.VOLUME,
+            state_class=SensorStateClass.TOTAL,
+            petlibro_unit=API.FEED_UNIT,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="remaining_food_weight",
@@ -712,7 +953,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             device_class=SensorDeviceClass.WEIGHT,
             state_class=SensorStateClass.MEASUREMENT,
             supported_fn=lambda device: device.supports_single_bowl,
-            should_report=lambda device: device.remaining_food_weight is not None
+            should_report=lambda device: device.remaining_food_weight is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="left_remaining_food_weight",
@@ -723,7 +964,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             device_class=SensorDeviceClass.WEIGHT,
             state_class=SensorStateClass.MEASUREMENT,
             supported_fn=lambda device: device.supports_dual_bowl,
-            should_report=lambda device: device.left_remaining_food_weight is not None
+            should_report=lambda device: device.left_remaining_food_weight is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="right_remaining_food_weight",
@@ -734,7 +975,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             device_class=SensorDeviceClass.WEIGHT,
             state_class=SensorStateClass.MEASUREMENT,
             supported_fn=lambda device: device.supports_dual_bowl,
-            should_report=lambda device: device.right_remaining_food_weight is not None
+            should_report=lambda device: device.right_remaining_food_weight is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="auto_feed_max_weight",
@@ -745,7 +986,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             device_class=SensorDeviceClass.WEIGHT,
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
-            should_report=lambda device: device.auto_feed_max_weight is not None
+            should_report=lambda device: device.auto_feed_max_weight is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="max_feedable",
@@ -756,7 +997,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             supported_fn=lambda device: device.supports_single_bowl,
-            should_report=lambda device: device.max_feedable is not None
+            should_report=lambda device: device.max_feedable is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="left_max_feedable",
@@ -767,7 +1008,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             supported_fn=lambda device: device.supports_dual_bowl,
-            should_report=lambda device: device.left_max_feedable is not None
+            should_report=lambda device: device.left_max_feedable is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="right_max_feedable",
@@ -778,7 +1019,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             supported_fn=lambda device: device.supports_dual_bowl,
-            should_report=lambda device: device.right_max_feedable is not None
+            should_report=lambda device: device.right_max_feedable is not None,
         ),
         PetLibroSensorEntityDescription[Granary2VisionFeeder](
             key="portion_to_gram_ratio",
@@ -789,21 +1030,7 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
             device_class=SensorDeviceClass.WEIGHT,
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
-            should_report=lambda device: device.portion_to_gram_ratio is not None
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="last_clean_date",
-            translation_key="last_clean_date",
-            icon="mdi:calendar-check",
-            name="Last Clean Date",
-            device_class=SensorDeviceClass.DATE,
-        ),
-        PetLibroSensorEntityDescription[Granary2VisionFeeder](
-            key="last_desiccant_date",
-            translation_key="last_desiccant_date",
-            icon="mdi:calendar-check",
-            name="Last Desiccant Replacement Date",
-            device_class=SensorDeviceClass.DATE,
+            should_report=lambda device: device.portion_to_gram_ratio is not None,
         ),
     ],
     OneRFIDSmartFeeder: [
@@ -1702,11 +1929,6 @@ DEVICE_SENSOR_MAP: dict[type[Device], list[PetLibroSensorEntityDescription]] = {
 }
 
 
-# Sensors inherited from GranarySmartCameraFeeder that are not exposed for
-# the Granary 2 Vision Feeder (PLAF205).
-_GRANARY_2_VISION_EXCLUDED_SENSORS = frozenset({"child_lock_switch"})
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -1744,11 +1966,6 @@ async def async_setup_entry(
                 for device_type, entity_descriptions in DEVICE_SENSOR_MAP.items()
                 if isinstance(device, device_type)
                 for description in entity_descriptions
-                if not (
-                    isinstance(device, Granary2VisionFeeder)
-                    and device_type is not Granary2VisionFeeder
-                    and description.key in _GRANARY_2_VISION_EXCLUDED_SENSORS
-                )
             ]
         )
         disable_unsupported_entity_entries(hass, Platform.SENSOR, entities)

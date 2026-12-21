@@ -23,6 +23,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL, DOMAIN, IntegrationSetting
+from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
 from .entity import PetLibroEntity, PetLibroEntityDescription
 from .go2rtc import Go2rtcRunner, Go2rtcUnavailable, petlibro_source
@@ -59,7 +60,16 @@ class PetLibroCamera(PetLibroEntity[GranarySmartCameraFeeder], Camera):
 
     @property
     def available(self) -> bool:
-        """The camera is available while it is switched on in the app."""
+        """The camera is available while it is switched on and streamable."""
+        if isinstance(self.device, Granary2VisionFeeder):
+            return (
+                super().available
+                and self.device.online
+                and self.device.enable_camera
+                and self.device.camera_switch
+                and not self.device.whether_in_sleep_mode
+                and bool(self._stream_url or self.device.camera_id)
+            )
         return super().available and self.device.enable_camera
 
     def _resolve_host(self) -> str | None:
@@ -116,17 +126,22 @@ async def async_setup_entry(
         _LOGGER.error("Hub not found for entry: %s", entry.entry_id)
         return
 
+    stream_url = (entry.options.get(CONF_CAMERA_STREAM_URL) or "").strip() or None
+    host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
+    enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
+
     feeders = [
         device
         for device in hub.devices.values()
         if isinstance(device, GranarySmartCameraFeeder)
+        or (
+            isinstance(device, Granary2VisionFeeder)
+            and bool(stream_url or device.camera_id)
+        )
     ]
     if not feeders:
         return
 
-    stream_url = (entry.options.get(CONF_CAMERA_STREAM_URL) or "").strip() or None
-    host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
-    enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
     if not stream_url and not enabled:
         _LOGGER.debug("Camera streaming is disabled in the integration settings")
         return

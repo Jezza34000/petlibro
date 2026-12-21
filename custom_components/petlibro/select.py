@@ -18,7 +18,7 @@ from homeassistant.components.select import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.core import callback
-from homeassistant.const import Platform
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.config_entries import ConfigEntry  # Added ConfigEntry import
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -63,10 +63,51 @@ def _cup_portion_options(max_portions: int, denominator: int = DEFAULT_PORTIONS_
     return options
 
 
-_FREE_FEEDING_PER_GRAIN_OPTIONS = _cup_portion_options(6)
-_FREE_FEEDING_DAILY_MAX_OPTIONS = _cup_portion_options(32)
-_FREE_FEEDING_LEFTOVER_OPTIONS = [f"{grams} g" for grams in range(3, 11)]
-_FREE_FEEDING_WAIT_TIME_OPTIONS = [f"{seconds} s" for seconds in range(3, 61)]
+def _free_feeding_portion_options(device: Granary2VisionFeeder, max_portions: int) -> list[str]:
+    """Build unit-aware Free Feeding portion options matching member feed unit or portions mode."""
+    portions_enabled = bool(
+        device.hub.entry.options.get(
+            IntegrationSetting.MANUAL_FEED_PORTIONS,
+            IntegrationSetting.MANUAL_FEED_PORTIONS.default,
+        )
+    )
+    if portions_enabled:
+        return [f"{p} portion" if p == 1 else f"{p} portions" for p in range(1, max_portions + 1)]
+
+    feed_unit = getattr(device.member, "feedUnitType", Unit.CUPS)
+    if feed_unit == Unit.GRAMS:
+        return [f"{round(p * device.grams_per_portion, 1):g} g" for p in range(1, max_portions + 1)]
+    if feed_unit == Unit.OUNCES:
+        return [
+            f"{round(p * device.grams_per_portion * 0.03527396, 2):g} oz"
+            for p in range(1, max_portions + 1)
+        ]
+    if feed_unit == Unit.MILLILITERS:
+        return [f"{round(p * Unit.MILLILITERS.factor):g} mL" for p in range(1, max_portions + 1)]
+    return [f"{lbl} cup" for lbl in _cup_portion_options(max_portions)]
+
+
+def _enum_options_with_current(defaults: list[str], current: str | None) -> list[str]:
+    """Return lowercase enum options, appending any unexpected value reported by the API."""
+    options = list(defaults)
+    if isinstance(current, str) and current.strip():
+        normalized = current.strip().lower()
+        if normalized not in options:
+            options.append(normalized)
+    return options
+
+
+_NIGHT_VISION_DEFAULT_OPTIONS = [
+    "auto_black_white",
+    "auto_full_color",
+    "black_white",
+    "full_color",
+    "off",
+]
+_VIDEO_RECORD_MODE_DEFAULT_OPTIONS = ["continuous", "event"]
+_RESOLUTION_DEFAULT_OPTIONS = ["p1080", "p720"]
+_NIGHT_VISION_SENSITIVITY_DEFAULT_OPTIONS = ["low", "medium", "high"]
+_AI_THRESHOLD_LEVEL_OPTIONS = ["low", "middle", "high"]
 
 
 async def _apply_and_refresh(device, action_coro):
@@ -94,6 +135,7 @@ class PetLibroSelectEntityDescription(SelectEntityDescription, PetLibroEntityDes
     """A class that describes device select entities."""
     method: Callable[[_DeviceT, str], Any] = field(default=lambda d,_: True)  # Default lambda function
     current_selection: Callable[[_DeviceT], str] | None = lambda _: None  # Default to None
+    options_fn: Callable[[_DeviceT], list[str]] | None = None
     petlibro_unit: APIKey | str | None = None
 
 class PetLibroSelectEntity(PetLibroEntity[_DeviceT], RestoreEntity, SelectEntity):
@@ -134,6 +176,9 @@ class PetLibroSelectEntity(PetLibroEntity[_DeviceT], RestoreEntity, SelectEntity
         """Return the list of available options for the select."""    
         if self.key == "manual_feed_quantity_cups":
             return self.hub.unit_entities.cups_select_options(self.device)
+
+        if self.entity_description.options_fn is not None:
+            return self.entity_description.options_fn(self.device)
         
         if not self.entity_description.options:
             # If there are no options, return an empty list and log an error.
@@ -220,8 +265,12 @@ class PetLibroSelectEntity(PetLibroEntity[_DeviceT], RestoreEntity, SelectEntity
             "feeding_mode",
             "free_feeding_per_grain",
             "free_feeding_daily_max",
-            "free_feeding_leftover_weight",
-            "free_feeding_wait_seconds",
+            "resolution",
+            "night_vision",
+            "night_vision_sensitivity",
+            "video_record_mode",
+            "ai_detection_level",
+            "ai_recognition_level",
         ):
             self._attr_current_option = None
 
@@ -283,7 +332,7 @@ class FeedingPlanSelectEntity(PetLibroEntity[_DeviceT], SelectEntity):
     _attr_should_poll = False
 
     def __init__(self, device, hub, key: str, name: str) -> None:
-        desc = PetLibroEntityDescription(key=key, name=name)
+        desc = PetLibroEntityDescription(key=key, translation_key=key, name=name)
         super().__init__(device, hub, desc)
         self._attr_unique_id = f"{device.serial}-{key}"
         self._current: str | None = None
@@ -376,79 +425,119 @@ DEVICE_SELECT_MAP: dict[type[Device], list[PetLibroSelectEntityDescription]] = {
     ],
     Granary2VisionFeeder: [
         PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="manual_feed_quantity_cups",
+            translation_key="manual_feed_quantity_cups",
+            icon="mdi:scale",
+            unit_of_measurement=Unit.CUPS.symbol,
+            name="Manual Feed Quantity",
+            petlibro_unit=APIKey.FEED_UNIT,
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
             key="feeding_mode",
             translation_key="feeding_mode",
             icon="mdi:swap-horizontal",
             current_selection=lambda device: (
-                "Free Feeding (Smart Feed)"
+                "free"
                 if device.feeding_mode == "FREE"
-                else "Feeding Plan"
+                else "plan"
                 if device.feeding_mode == "PLAN"
                 else None
             ),
             method=lambda device, opt: (
                 device.set_free_feeding_mode()
-                if opt == "Free Feeding (Smart Feed)"
+                if opt == "free"
                 else device.set_plan_feeding_mode()
             ),
-            options=["Feeding Plan", "Free Feeding (Smart Feed)"],
+            options=["plan", "free"],
             name="Feeding Mode",
         ),
         PetLibroSelectEntityDescription[Granary2VisionFeeder](
             key="free_feeding_per_grain",
             translation_key="free_feeding_per_grain",
             icon="mdi:counter",
+            entity_category=EntityCategory.CONFIG,
+            options_fn=lambda device: _free_feeding_portion_options(device, 6),
             current_selection=lambda device: (
-                _FREE_FEEDING_PER_GRAIN_OPTIONS[int(round(device.free_feeding_per_grain)) - 1]
+                _free_feeding_portion_options(device, 6)[int(round(device.free_feeding_per_grain)) - 1]
                 if device.free_feeding_per_grain is not None
-                and 1 <= int(round(device.free_feeding_per_grain)) <= len(_FREE_FEEDING_PER_GRAIN_OPTIONS)
+                and 1 <= int(round(device.free_feeding_per_grain)) <= 6
                 else None
             ),
-            method=lambda device, opt: device.set_free_feeding_per_grain(_FREE_FEEDING_PER_GRAIN_OPTIONS.index(opt) + 1),
-            options=_FREE_FEEDING_PER_GRAIN_OPTIONS,
+            method=lambda device, opt: device.set_free_feeding_per_grain(
+                _free_feeding_portion_options(device, 6).index(opt) + 1
+            ),
             name="Free Feeding Per-Feed Amount",
         ),
         PetLibroSelectEntityDescription[Granary2VisionFeeder](
             key="free_feeding_daily_max",
             translation_key="free_feeding_daily_max",
             icon="mdi:counter",
+            entity_category=EntityCategory.CONFIG,
+            options_fn=lambda device: _free_feeding_portion_options(device, 32),
             current_selection=lambda device: (
-                _FREE_FEEDING_DAILY_MAX_OPTIONS[int(round(device.free_feeding_daily_max)) - 1]
+                _free_feeding_portion_options(device, 32)[int(round(device.free_feeding_daily_max)) - 1]
                 if device.free_feeding_daily_max is not None
-                and 1 <= int(round(device.free_feeding_daily_max)) <= len(_FREE_FEEDING_DAILY_MAX_OPTIONS)
+                and 1 <= int(round(device.free_feeding_daily_max)) <= 32
                 else None
             ),
-            method=lambda device, opt: device.set_free_feeding_daily_max(_FREE_FEEDING_DAILY_MAX_OPTIONS.index(opt) + 1),
-            options=_FREE_FEEDING_DAILY_MAX_OPTIONS,
-            name="Free Feeding Daily Max Count",
+            method=lambda device, opt: device.set_free_feeding_daily_max(
+                _free_feeding_portion_options(device, 32).index(opt) + 1
+            ),
+            name="Free Feeding Daily Max",
         ),
         PetLibroSelectEntityDescription[Granary2VisionFeeder](
-            key="free_feeding_leftover_weight",
-            translation_key="free_feeding_leftover_weight",
-            icon="mdi:scale",
-            current_selection=lambda device: (
-                f"{int(round(device.free_feeding_leftover_weight))} g"
-                if device.free_feeding_leftover_weight is not None
-                and 3 <= int(round(device.free_feeding_leftover_weight)) <= 10
-                else None
-            ),
-            method=lambda device, opt: device.set_free_feeding_leftover_weight(int(opt.split()[0])),
-            options=_FREE_FEEDING_LEFTOVER_OPTIONS,
-            name="Free Feeding Leftover Threshold",
+            key="resolution",
+            translation_key="resolution",
+            icon="mdi:camera",
+            entity_category=EntityCategory.CONFIG,
+            options_fn=lambda device: _enum_options_with_current(_RESOLUTION_DEFAULT_OPTIONS, device.resolution),
+            current_selection=lambda device: device.resolution.lower() if device.resolution else None,
+            method=lambda device, opt: device.set_resolution(opt.upper()),
+            name="Camera Resolution",
         ),
         PetLibroSelectEntityDescription[Granary2VisionFeeder](
-            key="free_feeding_wait_seconds",
-            translation_key="free_feeding_wait_seconds",
-            icon="mdi:timer-outline",
-            current_selection=lambda device: (
-                f"{int(round(device.free_feeding_wait_seconds))} s"
-                if device.free_feeding_wait_seconds is not None
-                and 3 <= int(round(device.free_feeding_wait_seconds)) <= 60
-                else None
+            key="night_vision",
+            translation_key="night_vision",
+            icon="mdi:weather-night",
+            entity_category=EntityCategory.CONFIG,
+            options_fn=lambda device: _enum_options_with_current(_NIGHT_VISION_DEFAULT_OPTIONS, device.night_vision),
+            current_selection=lambda device: device.night_vision.lower() if device.night_vision else None,
+            method=lambda device, opt: device.set_night_vision(opt.upper()),
+            name="Night Vision Mode",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="night_vision_sensitivity",
+            translation_key="night_vision_sensitivity",
+            icon="mdi:brightness-auto",
+            entity_category=EntityCategory.CONFIG,
+            options_fn=lambda device: _enum_options_with_current(
+                _NIGHT_VISION_SENSITIVITY_DEFAULT_OPTIONS, device.night_vision_sensitivity
             ),
-            method=lambda device, opt: device.set_free_feeding_wait_seconds(int(opt.split()[0])),
-            options=_FREE_FEEDING_WAIT_TIME_OPTIONS,
-            name="Free Feeding Wait Time",
+            current_selection=lambda device: (
+                device.night_vision_sensitivity.lower() if device.night_vision_sensitivity else None
+            ),
+            method=lambda device, opt: device.set_night_vision_sensitivity(opt.upper()),
+            name="Night Vision Sensitivity",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="ai_detection_level",
+            translation_key="ai_detection_level",
+            icon="mdi:radar",
+            entity_category=EntityCategory.CONFIG,
+            options=_AI_THRESHOLD_LEVEL_OPTIONS,
+            current_selection=lambda device: device.ai_detection_level,
+            method=lambda device, opt: device.set_ai_detection_level(opt),
+            name="AI Detection Sensitivity",
+        ),
+        PetLibroSelectEntityDescription[Granary2VisionFeeder](
+            key="ai_recognition_level",
+            translation_key="ai_recognition_level",
+            icon="mdi:face-recognition",
+            entity_category=EntityCategory.CONFIG,
+            options=_AI_THRESHOLD_LEVEL_OPTIONS,
+            current_selection=lambda device: device.ai_recognition_level,
+            method=lambda device, opt: device.set_ai_recognition_level(opt),
+            name="AI Recognition Sensitivity",
         ),
     ],
     SpaceSmartFeeder: [

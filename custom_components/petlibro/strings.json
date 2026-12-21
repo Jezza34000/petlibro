@@ -29,8 +29,29 @@
   },
   "entity": {
     "sensor": {
-      "radar_sensing_level": {
-        "name": "Radar Sensing Level"
+      "running_state": {
+        "name": "Running State"
+      },
+      "weight_state": {
+        "name": "Scale State"
+      },
+      "exception_message": {
+        "name": "Exception Message"
+      },
+      "remaining_cleaning_days": {
+        "name": "Remaining Cleaning Days"
+      },
+      "today_eating_amount": {
+        "name": "Today's Food Consumed"
+      },
+      "today_eating_times": {
+        "name": "Today's Eating Times"
+      },
+      "last_eating_time": {
+        "name": "Last Eating Time"
+      },
+      "last_eating_pet": {
+        "name": "Last Eating Pet"
       },
       "remaining_food_weight": {
         "name": "Food in Bowl"
@@ -61,6 +82,12 @@
       },
       "last_desiccant_date": {
         "name": "Last Desiccant Replacement Date"
+      },
+      "today_feeder_eating_amount": {
+        "name": "Today's Feeder Food Consumption"
+      },
+      "today_feeder_eating_count": {
+        "name": "Today's Feeder Eating Count"
       }
     },
     "switch": {
@@ -69,11 +96,71 @@
       },
       "sound_switch": {
         "name": "Sound"
+      },
+      "sleep_mode": {
+        "name": "Sleep Mode"
+      },
+      "camera_switch": {
+        "name": "Camera"
+      },
+      "fill_light": {
+        "name": "Fill Light"
+      },
+      "video_record_switch": {
+        "name": "SD Video Recording"
+      },
+      "cloud_video_record_switch": {
+        "name": "Cloud Video Recording"
+      },
+      "feeding_video_switch": {
+        "name": "Feeding Video Recording"
+      },
+      "video_watermark_switch": {
+        "name": "Video Watermark"
+      },
+      "ai_assistant": {
+        "name": "AI Assistant"
+      },
+      "pet_detection_switch": {
+        "name": "AI Pet Detection"
+      },
+      "human_detection_switch": {
+        "name": "Human Detection"
+      },
+      "human_blur": {
+        "name": "Human Blur"
+      },
+      "motion_detection_switch": {
+        "name": "Motion Detection"
+      },
+      "sound_detection_switch": {
+        "name": "Sound Detection"
+      },
+      "meal_call_switch": {
+        "name": "Meal Call"
+      },
+      "auto_upgrade": {
+        "name": "Auto Firmware Update"
+      },
+      "notifications": {
+        "name": "Notifications"
       }
     },
     "button": {
       "cleaning_done": {
         "name": "Cleaning Done"
+      },
+      "stop_feeding": {
+        "name": "Stop Feeding"
+      },
+      "play_voice": {
+        "name": "Play Meal Call"
+      },
+      "tare_bowl": {
+        "name": "Tare Bowl Scale"
+      },
+      "release_motor_stuck": {
+        "name": "Unjam Motor"
       }
     },
     "number": {
@@ -85,6 +172,12 @@
       },
       "desiccant_frequency": {
         "name": "Desiccant Frequency"
+      },
+      "free_feeding_leftover_weight": {
+        "name": "Free Feeding Leftover Threshold"
+      },
+      "motion_sensitivity_level": {
+        "name": "Motion Sensitivity"
       }
     },
     "binary_sensor": {
@@ -94,14 +187,11 @@
       "right_food_low": {
         "name": "Right Food Status"
       },
-      "pet_detection_enabled": {
-        "name": "AI Pet Detection"
+      "power_connected": {
+        "name": "Power Connected"
       },
-      "human_detection_enabled": {
-        "name": "Human Detection"
-      },
-      "talk_channel_active": {
-        "name": "Two-Way Talk Active"
+      "device_alert": {
+        "name": "Device Alert"
       },
       "auto_stop_feed_enabled": {
         "name": "Auto Stop Feed"
@@ -109,19 +199,70 @@
     },
     "select": {
       "feeding_mode": {
-        "name": "Feeding Mode"
+        "name": "Feeding Mode",
+        "state": {
+          "plan": "Feeding Plan",
+          "free": "Free Feeding (Smart Feed)"
+        }
       },
       "free_feeding_per_grain": {
         "name": "Free Feeding Per-Feed Amount"
       },
       "free_feeding_daily_max": {
-        "name": "Free Feeding Daily Max Count"
+        "name": "Free Feeding Daily Max"
       },
-      "free_feeding_leftover_weight": {
-        "name": "Free Feeding Leftover Threshold"
+      "resolution": {
+        "name": "Camera Resolution",
+        "state": {
+          "p1080": "1080p",
+          "p720": "720p"
+        }
       },
-      "free_feeding_wait_seconds": {
-        "name": "Free Feeding Wait Time"
+      "night_vision": {
+        "name": "Night Vision Mode",
+        "state": {
+          "auto_black_white": "Auto (Black & White)",
+          "auto_full_color": "Auto (Full Color)",
+          "black_white": "Black & White",
+          "full_color": "Full Color",
+          "off": "Off"
+        }
+      },
+      "night_vision_sensitivity": {
+        "name": "Night Vision Sensitivity",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "video_record_mode": {
+        "name": "Video Recording Mode",
+        "state": {
+          "continuous": "Continuous",
+          "event": "Event Only"
+        }
+      },
+      "ai_detection_level": {
+        "name": "AI Detection Sensitivity",
+        "state": {
+          "low": "Low",
+          "middle": "Middle",
+          "high": "High"
+        }
+      },
+      "ai_recognition_level": {
+        "name": "AI Recognition Sensitivity",
+        "state": {
+          "low": "Low",
+          "middle": "Middle",
+          "high": "High"
+        }
+      }
+    },
+    "image": {
+      "last_event_thumbnail": {
+        "name": "Last Activity Snapshot"
       }
     }
   }

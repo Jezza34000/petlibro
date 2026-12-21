@@ -616,6 +616,25 @@ PET_ENTITY_MAP: dict[PL_PetEntity, tuple[PL_PetEntityDescription]] = {
             icon="mdi:emoticon-poop",
             state_class=SensorStateClass.TOTAL_INCREASING,
         ),
+        PL_PetSensorEntityDescription(
+            key="today_feeder_eating_amount",
+            translation_key="today_feeder_eating_amount",
+            name="Today's Feeder Food Consumption",
+            icon="mdi:bowl-mix",
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            device_class=SensorDeviceClass.WEIGHT,
+            native_unit_of_measurement=UnitOfMass.GRAMS,
+            suggested_unit_of_measurement_fn=lambda member: (
+                UnitOfMass.OUNCES if getattr(member, "feedUnitType", None) == Unit.OUNCES else None
+            ),
+        ),
+        PL_PetSensorEntityDescription(
+            key="today_feeder_eating_count",
+            translation_key="today_feeder_eating_count",
+            name="Today's Feeder Eating Count",
+            icon="mdi:counter",
+            state_class=SensorStateClass.TOTAL_INCREASING,
+        ),
     ),
     PL_PetImageEntity: (
         PL_PetImageEntityDescription(

@@ -259,12 +259,66 @@
                 "name": "Today's Fountain Water Consumption"
             },
             "today_fountain_drinking_time": {
-                "name": "Today's Fountain Drinking Time"
+                "name": "Temps de boisson à la fontaine aujourd'hui"
+            },
+            "today_feeder_eating_amount": {
+                "name": "Consommation de nourriture aujourd'hui"
+            },
+            "today_feeder_eating_count": {
+                "name": "Nombre de repas aujourd'hui"
+            },
+            "running_state": {
+                "name": "État de fonctionnement"
+            },
+            "weight_state": {
+                "name": "État de la balance"
+            },
+            "exception_message": {
+                "name": "Message d'erreur"
+            },
+            "today_eating_amount": {
+                "name": "Nourriture mangée aujourd'hui"
+            },
+            "last_eating_time": {
+                "name": "Heure du dernier repas mangé"
+            },
+            "last_eating_pet": {
+                "name": "Dernier animal ayant mangé"
+            },
+            "last_feed_time": {
+                "name": "Heure de la dernière distribution"
+            },
+            "remaining_food_weight": {
+                "name": "Nourriture dans la gamelle"
+            },
+            "left_remaining_food_weight": {
+                "name": "Nourriture dans la gamelle gauche"
+            },
+            "right_remaining_food_weight": {
+                "name": "Nourriture dans la gamelle droite"
+            },
+            "auto_feed_max_weight": {
+                "name": "Maximum d'alimentation automatique"
+            },
+            "max_feedable": {
+                "name": "Portions distribuables"
+            },
+            "left_max_feedable": {
+                "name": "Portions distribuables (gauche)"
+            },
+            "right_max_feedable": {
+                "name": "Portions distribuables (droite)"
+            },
+            "portion_to_gram_ratio": {
+                "name": "Grammes par portion"
             }
         },
         "image": {
             "avatar": {
                 "name": "Avatar"
+            },
+            "last_event_thumbnail": {
+                "name": "Dernière capture d'activité"
             }
         },
         "date": {
@@ -293,6 +347,54 @@
             },
             "indicator": {
                 "name": "Indicateur"
+            },
+            "sleep_mode": {
+                "name": "Mode veille"
+            },
+            "camera_switch": {
+                "name": "Caméra"
+            },
+            "fill_light": {
+                "name": "Lumière de remplissage"
+            },
+            "video_record_switch": {
+                "name": "Enregistrement vidéo SD"
+            },
+            "cloud_video_record_switch": {
+                "name": "Enregistrement vidéo Cloud"
+            },
+            "feeding_video_switch": {
+                "name": "Enregistrement vidéo des repas"
+            },
+            "video_watermark_switch": {
+                "name": "Filigrane vidéo"
+            },
+            "ai_assistant": {
+                "name": "Assistant IA"
+            },
+            "pet_detection_switch": {
+                "name": "Détection IA animal"
+            },
+            "human_detection_switch": {
+                "name": "Détection humaine"
+            },
+            "human_blur": {
+                "name": "Floutage humain"
+            },
+            "motion_detection_switch": {
+                "name": "Détection de mouvement"
+            },
+            "sound_detection_switch": {
+                "name": "Détection sonore"
+            },
+            "meal_call_switch": {
+                "name": "Appel repas vocal"
+            },
+            "auto_upgrade": {
+                "name": "Mise à jour automatique"
+            },
+            "notifications": {
+                "name": "Notifications"
             }
         },
         "button": {
@@ -332,6 +434,33 @@
             "cleaning_done": {
                 "name": "Nettoyage effectué"
             },
+            "stop_feeding": {
+                "name": "Arrêter la distribution"
+            },
+            "play_voice": {
+                "name": "Jouer l'appel repas"
+            },
+            "tare_bowl": {
+                "name": "Tarer la balance"
+            },
+            "release_motor_stuck": {
+                "name": "Débloquer le moteur"
+            },
+            "feeding_plan_enable": {
+                "name": "Activer le plan sélectionné"
+            },
+            "feeding_plan_disable": {
+                "name": "Désactiver le plan sélectionné"
+            },
+            "feeding_plan_delete": {
+                "name": "Supprimer le plan sélectionné"
+            },
+            "feeding_plan_skip_today": {
+                "name": "Sauter le plan aujourd'hui"
+            },
+            "feeding_plan_unskip_today": {
+                "name": "Rétablir le plan aujourd'hui"
+            },
             "rotate_food_bowl": {
                 "name": "Bol de nourriture tournante"
             }
@@ -366,6 +495,24 @@
             },
             "display_switch": {
                 "name": "État d'affichage"
+            },
+            "left_food_low": {
+                "name": "Statut alimentaire gauche"
+            },
+            "right_food_low": {
+                "name": "Statut alimentaire droit"
+            },
+            "power_connected": {
+                "name": "Alimentation secteur"
+            },
+            "device_alert": {
+                "name": "Alerte appareil"
+            },
+            "today_feeding_schedule": {
+                "name": "Planning d'alimentation d'aujourd'hui"
+            },
+            "auto_stop_feed_enabled": {
+                "name": "Arrêt automatique de distribution"
             }
         },
         "number": {
@@ -377,6 +524,12 @@
             },
             "desiccant_frequency": {
                 "name": "Fréquence de remplacement du dessicant"
+            },
+            "free_feeding_leftover_weight": {
+                "name": "Seuil de reste (alimentation libre)"
+            },
+            "motion_sensitivity_level": {
+                "name": "Sensibilité de mouvement"
             },
             "desiccant_cycle": {
                 "name": "Fréquence dessicante"
@@ -422,8 +575,18 @@
             "manual_feed_quantity_cups": {
                 "name": "Quantité de nourriture manuelle"
             },
+            "feeding_plan_select": {
+                "name": "Planning d'alimentation"
+            },
+            "feeding_plan_today_select": {
+                "name": "Planning d'aujourd'hui"
+            },
             "feeding_mode": {
-                "name": "Mode d'alimentation"
+                "name": "Mode d'alimentation",
+                "state": {
+                    "plan": "Planning d'alimentation",
+                    "free": "Alimentation libre (Smart Feed)"
+                }
             },
             "free_feeding_per_grain": {
                 "name": "Quantité par repas (alimentation libre)"
@@ -431,11 +594,53 @@
             "free_feeding_daily_max": {
                 "name": "Maximum quotidien (alimentation libre)"
             },
-            "free_feeding_leftover_weight": {
-                "name": "Seuil de reste (alimentation libre)"
+            "resolution": {
+                "name": "Résolution de la caméra",
+                "state": {
+                    "p1080": "1080p",
+                    "p720": "720p"
+                }
             },
-            "free_feeding_wait_seconds": {
-                "name": "Délai d'attente (alimentation libre)"
+            "night_vision": {
+                "name": "Mode de vision nocturne",
+                "state": {
+                    "auto_black_white": "Auto (Noir et blanc)",
+                    "auto_full_color": "Auto (Couleur)",
+                    "black_white": "Noir et blanc",
+                    "full_color": "Couleur",
+                    "off": "Désactivé"
+                }
+            },
+            "night_vision_sensitivity": {
+                "name": "Sensibilité vision nocturne",
+                "state": {
+                    "low": "Faible",
+                    "medium": "Moyenne",
+                    "high": "Élevée"
+                }
+            },
+            "video_record_mode": {
+                "name": "Mode d'enregistrement vidéo",
+                "state": {
+                    "continuous": "Continu",
+                    "event": "Sur événement"
+                }
+            },
+            "ai_detection_level": {
+                "name": "Sensibilité détection IA",
+                "state": {
+                    "low": "Faible",
+                    "middle": "Moyenne",
+                    "high": "Élevée"
+                }
+            },
+            "ai_recognition_level": {
+                "name": "Sensibilité reconnaissance IA",
+                "state": {
+                    "low": "Faible",
+                    "middle": "Moyenne",
+                    "high": "Élevée"
+                }
             },
             "pet_sex": {
                 "name": "Sexe",
@@ -449,6 +654,11 @@
         "text": {
             "display_text": {
                 "name": "Texte d'affichage"
+            }
+        },
+        "update": {
+            "firmware": {
+                "name": "Mise à jour"
             }
         }
     }

@@ -22,6 +22,7 @@ from .devices.feeders.feeder import Feeder
 from .devices.feeders.air_smart_feeder import AirSmartFeeder
 from .devices.feeders.granary_smart_feeder import GranarySmartFeeder
 from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
+from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .devices.feeders.one_rfid_smart_feeder import OneRFIDSmartFeeder
 from .devices.feeders.polar_wet_food_feeder import PolarWetFoodFeeder
 from .devices.feeders.space_smart_feeder import SpaceSmartFeeder
@@ -123,8 +124,10 @@ class PetLibroUpdateEntity(PetLibroEntity[_DeviceT], UpdateEntity):
 
     @property
     def available(self) -> bool:
-        _LOGGER.debug("[UpdateEntity] available returning: True")
-        return True
+        online = getattr(self.device, "online", True)
+        is_avail = super().available and bool(online)
+        _LOGGER.debug("[UpdateEntity] available returning: %s", is_avail)
+        return is_avail
 
     async def async_release_notes(self) -> str | None:
         # Return detailed notes or just reuse summary
@@ -158,6 +161,11 @@ DEVICE_UPDATE_MAP: dict[type[Device], list[PetLibroUpdateEntityDescription]] = {
     ],
     GranarySmartCameraFeeder: [
         PetLibroUpdateEntityDescription[GranarySmartCameraFeeder](
+            key="firmware",
+        ),
+    ],
+    Granary2VisionFeeder: [
+        PetLibroUpdateEntityDescription[Granary2VisionFeeder](
             key="firmware",
         ),
     ],

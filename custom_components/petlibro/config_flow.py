@@ -33,6 +33,7 @@ from .const import (
     CONF_CAMERA_HOST,
     CONF_CAMERA_STREAM_URL,
 )
+from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
 from .exceptions import PetLibroCannotConnect, PetLibroInvalidAuth
 from .hub import PetLibroHub
@@ -438,7 +439,10 @@ class PetlibroOptionsFlow(OptionsFlow):
     
     @property
     def _has_camera_feeder(self) -> bool:
-        return any(isinstance(device, GranarySmartCameraFeeder) for device in self.hub.devices.values())
+        return any(
+            isinstance(device, (GranarySmartCameraFeeder, Granary2VisionFeeder))
+            for device in self.hub.devices.values()
+        )
 
     def _integration_settings(self) -> list[IntegrationSetting]:
         """Integration settings that apply to this account's devices."""

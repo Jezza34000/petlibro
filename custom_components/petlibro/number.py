@@ -5,13 +5,14 @@ from collections.abc import Callable
 import logging
 from .const import DOMAIN, Unit, APIKey, IntegrationSetting
 from homeassistant.components.number import (
+    NumberDeviceClass,
     NumberEntity,
     NumberEntityDescription,
     NumberMode
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.const import UnitOfVolume, Platform
+from homeassistant.const import EntityCategory, Platform, UnitOfMass, UnitOfTime, UnitOfVolume
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.config_entries import ConfigEntry  # Added ConfigEntry import
 from homeassistant.util.unit_conversion import VolumeConverter
@@ -55,6 +56,17 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
         if (unit_type := self.entity_description.petlibro_unit) and unit_type == APIKey.FEED_UNIT:
             self.hub.unit_entities.feed_number_unique_ids[Platform.NUMBER].append(self._attr_unique_id)
 
+    def _manual_feed_unit_step(self) -> float:
+        """Return the per-portion step in the active manual-feed unit."""
+        if self.portions_enabled:
+            return 1.0
+        if isinstance(self.device, Granary2VisionFeeder):
+            if self.member.feedUnitType == Unit.GRAMS:
+                return self.device.grams_per_portion
+            if self.member.feedUnitType == Unit.OUNCES:
+                return round(self.device.grams_per_portion * 0.03527396, 2)
+        return self.member.feedUnitType.factor * self.device.feed_conv_factor
+
     async def async_added_to_hass(self) -> None:
         """Restore last state on startup."""
         await super().async_added_to_hass()
@@ -65,9 +77,15 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
             try:
                 restored_value = float(last_state.state)
                 if not self.portions_enabled:
-                    restored_value = Unit.convert_feed(
-                        restored_value, self.member.feedUnitType, None)
-                    restored_value = restored_value / self.device.feed_conv_factor
+                    if isinstance(self.device, Granary2VisionFeeder) and self.member.feedUnitType in (
+                        Unit.GRAMS,
+                        Unit.OUNCES,
+                    ):
+                        restored_value = restored_value / self._manual_feed_unit_step()
+                    else:
+                        restored_value = Unit.convert_feed(
+                            restored_value, self.member.feedUnitType, None)
+                        restored_value = restored_value / self.device.feed_conv_factor
                 restored_value = max(1, min(round(restored_value), self.device.max_feed_portions))
                 self.device.manual_feed_quantity = restored_value
             except (TypeError, ValueError) as err:
@@ -77,14 +95,24 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
     def native_value(self) -> float | None:
         """Return the current state."""
         match self.key:
-            case "manual_feed_quantity": 
+            case "manual_feed_quantity":
+                if self.portions_enabled:
+                    return self.device.manual_feed_quantity
+                if isinstance(self.device, Granary2VisionFeeder) and self.member.feedUnitType in (
+                    Unit.GRAMS,
+                    Unit.OUNCES,
+                ):
+                    return Unit.round(
+                        self.device.manual_feed_quantity * self._manual_feed_unit_step(),
+                        self.member.feedUnitType,
+                    )
                 return Unit.convert_feed(
-                    self.device.manual_feed_quantity * self.device.feed_conv_factor, 
+                    self.device.manual_feed_quantity * self.device.feed_conv_factor,
                     None, self.member.feedUnitType, True
-                ) if not self.portions_enabled else self.device.manual_feed_quantity
+                )
             case "water_low_threshold":
                 return Unit.round(
-                    VolumeConverter.convert(self.device.water_low_threshold, UnitOfVolume.MILLILITERS, 
+                    VolumeConverter.convert(self.device.water_low_threshold, UnitOfVolume.MILLILITERS,
                     self.member.waterUnitType.symbol), self.member.waterUnitType
                 )
             case _:
@@ -101,13 +129,22 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
     async def async_set_native_value(self, value: float) -> None:
         """Set the value of the number."""
         _LOGGER.debug(f"Setting value {value} for {self.device.name}")
-        
+
         try:
             match self.key:
                 case "manual_feed_quantity":
-                    await self.device.set_manual_feed_quantity(round(Unit.convert_feed(
-                        value / self.device.feed_conv_factor, self.member.feedUnitType, None)) 
-                        if not self.portions_enabled else round(value))
+                    if self.portions_enabled:
+                        portions = round(value)
+                    elif isinstance(self.device, Granary2VisionFeeder) and self.member.feedUnitType in (
+                        Unit.GRAMS,
+                        Unit.OUNCES,
+                    ):
+                        portions = round(value / self._manual_feed_unit_step())
+                    else:
+                        portions = round(
+                            Unit.convert_feed(value / self.device.feed_conv_factor, self.member.feedUnitType, None)
+                        )
+                    await self.device.set_manual_feed_quantity(portions)
                 case "water_low_threshold":
                     await self.device.set_water_low_threshold(round(VolumeConverter.convert(
                         value, self.member.waterUnitType.symbol, UnitOfVolume.MILLILITERS)))
@@ -115,7 +152,7 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
                     # Regular case for sound_level or other methods that only need a value
                     _LOGGER.debug(f"Calling method with value={value} for {self.device.name}")
                     await self.entity_description.method(self.device, value)
-                    
+
             self.async_write_ha_state()
             _LOGGER.debug(f"Value {value} set successfully for {self.device.name}")
         except Exception as e:
@@ -125,9 +162,9 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
     def native_unit_of_measurement(self) -> str | None:
         """Return the native unit of measurement."""
         match self.key:
-            case "manual_feed_quantity": 
-                return self.member.feedUnitType.symbol if not self.portions_enabled else "portions",
-            case "water_low_threshold": 
+            case "manual_feed_quantity":
+                return self.member.feedUnitType.symbol if not self.portions_enabled else "portions"
+            case "water_low_threshold":
                 return self.member.waterUnitType.symbol
         return super().native_unit_of_measurement
 
@@ -136,9 +173,8 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
         """Return the minimum value."""
         match self.key:
             case "manual_feed_quantity":
-                return (self.member.feedUnitType.factor * self.device.feed_conv_factor
-                    if not self.portions_enabled else 1)
-            case "water_low_threshold": 
+                return self._manual_feed_unit_step()
+            case "water_low_threshold":
                 return Unit.round(self.member.waterUnitType.factor * 650, self.member.waterUnitType)
         return super().native_min_value
 
@@ -148,9 +184,13 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
         match self.key:
             case "manual_feed_quantity":
                 return (
-                    Unit.round((self.member.feedUnitType.factor * self.device.feed_conv_factor)
-                        * self.device.max_feed_portions, self.member.feedUnitType,)
-                    if not self.portions_enabled else self.device.max_feed_portions)
+                    Unit.round(
+                        self._manual_feed_unit_step() * self.device.max_feed_portions,
+                        self.member.feedUnitType,
+                    )
+                    if not self.portions_enabled
+                    else self.device.max_feed_portions
+                )
             case "water_low_threshold":
                 return Unit.round(self.member.waterUnitType.factor * 3000, self.member.waterUnitType)
         return super().native_max_value
@@ -160,8 +200,7 @@ class PetLibroNumberEntity(PetLibroEntity[_DeviceT], RestoreEntity, NumberEntity
         """Return the increment/decrement step."""
         match self.key:
             case "manual_feed_quantity":
-                return (self.member.feedUnitType.factor * self.device.feed_conv_factor
-                    if not self.portions_enabled else 1)
+                return self._manual_feed_unit_step()
             case "water_low_threshold":
                 return Unit.round(self.member.waterUnitType.factor, self.member.waterUnitType)
         return super().native_step
@@ -273,27 +312,37 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
     ],
     Granary2VisionFeeder: [
         PetLibroNumberEntityDescription[Granary2VisionFeeder](
+            key="manual_feed_quantity",
+            translation_key="manual_feed_quantity",
+            name="Manual Feed Quantity",
+            icon="mdi:scale",
+            mode=NumberMode.SLIDER,
+            petlibro_unit=APIKey.FEED_UNIT,
+        ),
+        PetLibroNumberEntityDescription[Granary2VisionFeeder](
             key="sound_level",
             translation_key="sound_level",
             icon="mdi:volume-high",
             mode=NumberMode.SLIDER,
             native_unit_of_measurement="%",
             native_max_value=100,
-            native_min_value=1,
+            native_min_value=0,
             native_step=1,
+            entity_category=EntityCategory.CONFIG,
             value_fn=lambda device: device.sound_level,
             method=lambda device, value: device.set_sound_level(value),
-            name="Sound Level",
+            name="Volume Level",
         ),
         PetLibroNumberEntityDescription[Granary2VisionFeeder](
             key="cleaning_cycle",
             translation_key="cleaning_cycle",
             icon="mdi:calendar-alert",
-            native_unit_of_measurement="Days",
+            native_unit_of_measurement=UnitOfTime.DAYS,
             mode=NumberMode.BOX,
             native_max_value=60,
             native_min_value=1,
             native_step=1,
+            entity_category=EntityCategory.CONFIG,
             value_fn=lambda device: device.cleaning_cycle,
             method=lambda device, value: device.set_cleaning_cycle(value),
             name="Clean Cycle Frequency",
@@ -302,14 +351,43 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
             key="desiccant_frequency",
             translation_key="desiccant_frequency",
             icon="mdi:calendar-alert",
-            native_unit_of_measurement="Days",
+            native_unit_of_measurement=UnitOfTime.DAYS,
             mode=NumberMode.BOX,
             native_max_value=30,
             native_min_value=1,
             native_step=1,
+            entity_category=EntityCategory.CONFIG,
             value_fn=lambda device: device.desiccant_frequency,
             method=lambda device, value: device.set_desiccant_cycle(value),
             name="Desiccant Frequency",
+        ),
+        PetLibroNumberEntityDescription[Granary2VisionFeeder](
+            key="free_feeding_leftover_weight",
+            translation_key="free_feeding_leftover_weight",
+            icon="mdi:scale",
+            native_unit_of_measurement=UnitOfMass.GRAMS,
+            device_class=NumberDeviceClass.WEIGHT,
+            mode=NumberMode.BOX,
+            native_max_value=10,
+            native_min_value=3,
+            native_step=1,
+            entity_category=EntityCategory.CONFIG,
+            value_fn=lambda device: device.free_feeding_leftover_weight,
+            method=lambda device, value: device.set_free_feeding_leftover_weight(value),
+            name="Free Feeding Leftover Threshold",
+        ),
+        PetLibroNumberEntityDescription[Granary2VisionFeeder](
+            key="motion_sensitivity_level",
+            translation_key="motion_sensitivity_level",
+            icon="mdi:motion-sensor",
+            mode=NumberMode.SLIDER,
+            native_min_value=0,
+            native_max_value=10,
+            native_step=1,
+            entity_category=EntityCategory.CONFIG,
+            value_fn=lambda device: device.motion_sensitivity_level,
+            method=lambda device, value: device.set_motion_sensitivity_level(value),
+            name="Motion Sensitivity",
         ),
     ],
     OneRFIDSmartFeeder: [
@@ -612,11 +690,6 @@ DEVICE_NUMBER_MAP: dict[type[Device], list[PetLibroNumberEntityDescription]] = {
     ],
 }
 
-_GRANARY_2_VISION_EXCLUDED_NUMBERS = frozenset({
-    "desiccant_frequency",
-})
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,  # Use ConfigEntry
@@ -658,11 +731,6 @@ async def async_setup_entry(
                 for device_type, entity_descriptions in DEVICE_NUMBER_MAP.items()
                 if isinstance(device, device_type)
                 for description in entity_descriptions
-                if not (
-                    isinstance(device, Granary2VisionFeeder)
-                    and device_type is not Granary2VisionFeeder
-                    and description.key in _GRANARY_2_VISION_EXCLUDED_NUMBERS
-                )
             ]
         )
 

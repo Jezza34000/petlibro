@@ -71,6 +71,8 @@ class Pet(Event):
         bathroom_stats = {"todayBathroomVisits": 0,
                           "todayBathroomPeeVisits": 0,
                           "todayBathroomPooVisits": 0}
+        feeder_eating = {"todayFeederEatingAmount": 0.0,
+                         "todayFeederEatingCount": 0}
 
         # Collect RFID fountain serial numbers from bound devices and hub devices
         fountain_sns = set()
@@ -129,12 +131,57 @@ class Pet(Event):
                     device_sn,
                 )
 
+        # Fetch today's per-pet eating totals from loaded Granary 2 Vision feeders.
+        g2_feeder_sns = set()
+        if self.hub and self.hub.devices:
+            from ..devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
+
+            for device in self.hub.devices.values():
+                if isinstance(device, Granary2VisionFeeder):
+                    g2_feeder_sns.add(device.serial)
+
+        for device_sn in g2_feeder_sns:
+            try:
+                eating_today = await self.api.device_pet_eating_today(device_sn)
+                for entry in eating_today.get("petsInfo") or []:
+                    if not isinstance(entry, dict):
+                        continue
+                    entry_pet_id = entry.get("petId") if entry.get("petId") is not None else entry.get("id")
+                    if entry_pet_id != self.id:
+                        continue
+                    intake = next(
+                        (
+                            entry[k]
+                            for k in ("intake", "totalIntake", "todayIntake", "eatIntake")
+                            if isinstance(entry.get(k), (int, float)) and not isinstance(entry.get(k), bool)
+                        ),
+                        0.0,
+                    )
+                    count = next(
+                        (
+                            entry[k]
+                            for k in ("times", "totalTimes", "todayTimes", "count", "todayCount")
+                            if isinstance(entry.get(k), int) and not isinstance(entry.get(k), bool)
+                        ),
+                        0,
+                    )
+                    feeder_eating["todayFeederEatingAmount"] += float(intake)
+                    feeder_eating["todayFeederEatingCount"] += int(count)
+                    break
+            except Exception:
+                _LOGGER.warning(
+                    "Failed eating-today fetch for pet %s on %s",
+                    self.id,
+                    device_sn,
+                )
+
         self.update_data(
             {
                 **pet_details,
                 "boundDevices": bound_devices,
                 **fountain_drinking,
                 **bathroom_stats,
+                **feeder_eating,
             }
         )
 
@@ -398,3 +445,15 @@ class Pet(Event):
     def today_bathroom_poo_visits(self) -> int:
         """Number of defecation visits recorded by Luma litter boxes today."""
         return self._data.get("todayBathroomPooVisits") or 0
+
+    # --- Feeder Eating (from Granary 2 Vision /data/petEating/today)
+
+    @property
+    def today_feeder_eating_amount(self) -> float:
+        """Total grams eaten at Granary 2 Vision feeders today."""
+        return float(self._data.get("todayFeederEatingAmount") or 0.0)
+
+    @property
+    def today_feeder_eating_count(self) -> int:
+        """Number of eating sessions recorded by Granary 2 Vision feeders today."""
+        return int(self._data.get("todayFeederEatingCount") or 0)

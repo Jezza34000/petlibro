@@ -9,7 +9,7 @@ from functools import cached_property
 from typing import Optional
 import logging
 from .const import DOMAIN, Unit, APIKey as API, VALID_UNIT_TYPES
-from homeassistant.const import Platform
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.util.dt import now as ha_now
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
@@ -105,7 +105,7 @@ class PetLibroBinarySensorEntity(PetLibroEntity[_DeviceT], BinarySensorEntity):
 
         if not initial_log_done:
             self._initial_log_done = True
-        elif last_state != state:
+        elif last_state != state and self.entity_description.key == "online":
             if state:
                 _LOGGER.info(f"Device {self.device.name} is online.")
             else:
@@ -117,83 +117,99 @@ class PetLibroBinarySensorEntity(PetLibroEntity[_DeviceT], BinarySensorEntity):
     @property
     def extra_state_attributes(self):
         """Return entity specific state attributes."""
-        match self.key:
-            case "feeding_schedule":
-                # Full recurring schedule as a list with all unit amounts + today's state
-                plans = getattr(self.device, "feeding_plan_data", {})
-                conv = getattr(self.device, "feed_conv_factor", 1)
-                today_weekday = ha_now().isoweekday()  # 1=Mon … 7=Sun, matches repeatDay format
-                # Build lookup of today's feed states and data by planId
-                today_data = getattr(self.device, "feeding_plan_today_data", {})
-                today_plans = today_data.get("plans", []) if isinstance(today_data, dict) else []
-                today_state_map = {
-                    p["planId"]: p.get("state")
-                    for p in today_plans
-                    if isinstance(p, dict) and "planId" in p
+        if self.key == "device_alert" and isinstance(self.device, Granary2VisionFeeder):
+            return {
+                "alert_count": len(self.device.active_events),
+                "alerts": self.device.active_events,
+                "exception_message": self.device.exception_message,
+            }
+
+        if self.key == "feeding_schedule" or (
+            self.key == "today_feeding_schedule" and isinstance(self.device, Granary2VisionFeeder)
+        ):
+            # Full recurring schedule as a list with all unit amounts + today's state
+            plans = getattr(self.device, "feeding_plan_data", {})
+            conv = getattr(self.device, "feed_conv_factor", 1)
+            is_g2 = isinstance(self.device, Granary2VisionFeeder)
+            today_weekday = ha_now().isoweekday()  # 1=Mon … 7=Sun, matches repeatDay format
+            # Build lookup of today's feed states and data by planId
+            today_data = getattr(self.device, "feeding_plan_today_data", {})
+            today_plans = today_data.get("plans", []) if isinstance(today_data, dict) else []
+            today_state_map = {
+                p["planId"]: p.get("state")
+                for p in today_plans
+                if isinstance(p, dict) and "planId" in p
+            }
+            state_map = {0: "pending", 1: "pending", 2: "to_be_skipped", 3: "dispensed", 4: "skipped", 5: "state_5", 6: "unknown"}
+
+            def _unit_amounts(portions: float) -> dict[str, float]:
+                amounts = {
+                    f"amount_{unit.symbol.lower()}": Unit.convert_feed(portions * conv, None, unit, True)
+                    for unit in VALID_UNIT_TYPES[API.FEED_UNIT] if unit
                 }
-                state_map = {0: "pending", 1: "pending", 2: "to_be_skipped", 3: "dispensed", 4: "skipped", 5: "state_5", 6: "unknown"}
-                schedule = []
-                seen_plan_ids = set()
-                # First pass: plans from the full schedule list
-                for plan_id, plan in plans.items():
-                    raw_repeat = plan.get("repeatDay", "[]")
-                    try:
-                        repeat_list = json.loads(raw_repeat) if isinstance(raw_repeat, str) else raw_repeat
-                    except (json.JSONDecodeError, TypeError):
-                        repeat_list = []
-                    pid = int(plan_id)
-                    seen_plan_ids.add(pid)
-                    in_today = pid in today_state_map
-                    today = in_today or (today_weekday in repeat_list)
-                    if in_today:
-                        raw_state = today_state_map.get(pid)
-                        state = state_map.get(raw_state, "unknown")
-                    else:
-                        state = "pending"
-                    schedule.append({
-                        "id": pid,
-                        "label": plan.get("label", ""),
-                        "time": plan.get("executionTime"),
-                        **{
-                            f"amount_{unit.symbol.lower()}": Unit.convert_feed(plan.get("grainNum", 0) * conv, None, unit, True)
-                            for unit in VALID_UNIT_TYPES[API.FEED_UNIT] if unit
-                        },
-                        "amount_raw": plan.get("grainNum", 0),
-                        "enabled": plan.get("enable", False),
-                        "recurring": bool(repeat_list),
-                        "repeat_days": repeat_list,
-                        "sound": plan.get("enableAudio", False),
-                        "today": today,
-                        "state": state,
-                    })
-                # Second pass: today-only plans not in the full schedule (e.g. non-recurring one-time feeds)
-                for tp in today_plans:
-                    if not isinstance(tp, dict) or "planId" not in tp:
-                        continue
-                    pid = tp["planId"]
-                    if pid in seen_plan_ids:
-                        continue
-                    raw_state = tp.get("state")
+                if is_g2:
+                    grams = round(portions * self.device.grams_per_portion, 1)
+                    amounts[f"amount_{Unit.GRAMS.symbol.lower()}"] = grams
+                    amounts[f"amount_{Unit.OUNCES.symbol.lower()}"] = round(grams * 0.03527396, 2)
+                return amounts
+
+            schedule = []
+            seen_plan_ids = set()
+            # First pass: plans from the full schedule list
+            for plan_id, plan in plans.items():
+                raw_repeat = plan.get("repeatDay", "[]")
+                try:
+                    repeat_list = json.loads(raw_repeat) if isinstance(raw_repeat, str) else raw_repeat
+                except (json.JSONDecodeError, TypeError):
+                    repeat_list = []
+                pid = int(plan_id)
+                seen_plan_ids.add(pid)
+                in_today = pid in today_state_map
+                today = in_today or (today_weekday in repeat_list)
+                if in_today:
+                    raw_state = today_state_map.get(pid)
                     state = state_map.get(raw_state, "unknown")
-                    schedule.append({
-                        "id": pid,
-                        "label": tp.get("label", ""),
-                        "time": tp.get("time") or tp.get("executionTime"),
-                        **{
-                            f"amount_{unit.symbol.lower()}": Unit.convert_feed(tp.get("grainNum", 0) * conv, None, unit, True)
-                            for unit in VALID_UNIT_TYPES[API.FEED_UNIT] if unit
-                        },
-                        "amount_raw": tp.get("grainNum", 0),
-                        "enabled": True,
-                        "recurring": False,
-                        "repeat_days": [],
-                        "sound": False,
-                        "today": True,
-                        "state": state,
-                    })
-                if not schedule:
-                    return {"feed_conv_factor": conv, "schedule": []}
-                return {"feed_conv_factor": conv, "schedule": schedule}
+                else:
+                    state = "pending"
+                schedule.append({
+                    "id": pid,
+                    "label": plan.get("label", ""),
+                    "time": plan.get("executionTime"),
+                    **_unit_amounts(plan.get("grainNum", 0)),
+                    "amount_raw": plan.get("grainNum", 0),
+                    "enabled": plan.get("enable", False),
+                    "recurring": bool(repeat_list),
+                    "repeat_days": repeat_list,
+                    "sound": plan.get("enableAudio", False),
+                    "today": today,
+                    "state": state,
+                })
+            # Second pass: today-only plans not in the full schedule (e.g. non-recurring one-time feeds)
+            for tp in today_plans:
+                if not isinstance(tp, dict) or "planId" not in tp:
+                    continue
+                pid = tp["planId"]
+                if pid in seen_plan_ids:
+                    continue
+                raw_state = tp.get("state")
+                state = state_map.get(raw_state, "unknown")
+                schedule.append({
+                    "id": pid,
+                    "label": tp.get("label", ""),
+                    "time": tp.get("time") or tp.get("executionTime"),
+                    **_unit_amounts(tp.get("grainNum", 0)),
+                    "amount_raw": tp.get("grainNum", 0),
+                    "enabled": True,
+                    "recurring": False,
+                    "repeat_days": [],
+                    "sound": False,
+                    "today": True,
+                    "state": state,
+                })
+            result = {"feed_conv_factor": conv, "schedule": schedule}
+            if is_g2:
+                result["feeding_mode"] = self.device.feeding_mode
+            return result
         return {}
 
 
@@ -413,13 +429,29 @@ DEVICE_BINARY_SENSOR_MAP: dict[type[Device], list[PetLibroBinarySensorEntityDesc
     ],
     Granary2VisionFeeder: [
         PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
+            key="food_dispenser_state",
+            translation_key="food_dispenser_state",
+            icon="mdi:bowl-outline",
+            device_class=BinarySensorDeviceClass.PROBLEM,
+            should_report=lambda device: device.food_dispenser_state is not None,
+            name="Food Dispenser",
+        ),
+        PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
+            key="food_low",
+            translation_key="food_low",
+            icon="mdi:bowl-mix-outline",
+            device_class=BinarySensorDeviceClass.PROBLEM,
+            should_report=lambda device: device.food_low is not None,
+            name="Food Status",
+        ),
+        PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
             key="left_food_low",
             translation_key="left_food_low",
             icon="mdi:bowl-mix-outline",
             device_class=BinarySensorDeviceClass.PROBLEM,
             supported_fn=lambda device: device.supports_dual_bowl,
             should_report=lambda device: device.left_food_low is not None,
-            name="Left Food Status"
+            name="Left Food Status",
         ),
         PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
             key="right_food_low",
@@ -428,36 +460,59 @@ DEVICE_BINARY_SENSOR_MAP: dict[type[Device], list[PetLibroBinarySensorEntityDesc
             device_class=BinarySensorDeviceClass.PROBLEM,
             supported_fn=lambda device: device.supports_dual_bowl,
             should_report=lambda device: device.right_food_low is not None,
-            name="Right Food Status"
+            name="Right Food Status",
         ),
         PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
-            key="pet_detection_enabled",
-            translation_key="pet_detection_enabled",
-            icon="mdi:paw",
-            should_report=lambda device: device.pet_detection_enabled is not None,
-            name="AI Pet Detection"
+            key="online",
+            translation_key="online",
+            icon="mdi:wifi",
+            device_class=BinarySensorDeviceClass.CONNECTIVITY,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            should_report=lambda device: device.online is not None,
+            name="Wi-Fi",
         ),
         PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
-            key="human_detection_enabled",
-            translation_key="human_detection_enabled",
-            icon="mdi:human",
-            should_report=lambda device: device.human_detection_enabled is not None,
-            name="Human Detection"
+            key="power_connected",
+            translation_key="power_connected",
+            icon="mdi:power-plug",
+            device_class=BinarySensorDeviceClass.PLUG,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            should_report=lambda device: device.power_connected is not None,
+            available_fn=lambda device: device.power_connected is not None,
+            name="Power Connected",
         ),
         PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
-            key="talk_channel_active",
-            translation_key="talk_channel_active",
-            icon="mdi:phone-in-talk",
-            should_report=lambda device: device.talk_channel_active is not None,
-            name="Two-Way Talk Active"
+            key="device_alert",
+            translation_key="device_alert",
+            icon="mdi:alert-circle",
+            device_class=BinarySensorDeviceClass.PROBLEM,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            should_report=lambda device: device.device_alert is not None,
+            name="Device Alert",
+        ),
+        PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
+            key="whether_in_sleep_mode",
+            translation_key="whether_in_sleep_mode",
+            icon="mdi:sleep",
+            should_report=lambda device: device.whether_in_sleep_mode is not None,
+            name="Sleep Mode Active",
+        ),
+        PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
+            key="today_feeding_schedule",
+            translation_key="today_feeding_schedule",
+            icon="mdi:calendar-check",
+            should_report=lambda device: device.feeding_plan_today_data is not None,
+            value_fn=lambda device: device.today_feeding_schedule_active,
+            name="Today's Feeding Schedule",
         ),
         PetLibroBinarySensorEntityDescription[Granary2VisionFeeder](
             key="auto_stop_feed_enabled",
             translation_key="auto_stop_feed_enabled",
             icon="mdi:food-off",
+            entity_category=EntityCategory.DIAGNOSTIC,
             should_report=lambda device: device.auto_stop_feed_enabled is not None,
             available_fn=lambda device: device.auto_stop_feed_enabled is not None,
-            name="Auto Stop Feed"
+            name="Auto Stop Feed",
         ),
     ],
     OneRFIDSmartFeeder: [
@@ -864,7 +919,6 @@ async def async_setup_entry(
         for device_type, entity_descriptions in DEVICE_BINARY_SENSOR_MAP.items()
         if isinstance(device, device_type)
         for description in entity_descriptions
-        if not (isinstance(device, Granary2VisionFeeder) and description.key == "feeding_schedule")
     ]
     disable_unsupported_entity_entries(hass, Platform.BINARY_SENSOR, entities)
 

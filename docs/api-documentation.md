@@ -329,7 +329,7 @@ List feeding plans for a specific day (`YYYY-MM-DD`).
 Calendar feeding plan mutations:
 - `/device/feeding/plan/calendar/create` — `deviceSn`, `executionTime`, `grainNum`, `label`, `leftGrainNum`, `rightGrainNum`, `petIds`, `repeatDay`, `startExecutionDay`
 - `/device/feeding/plan/calendar/update` — same fields plus `planId` (`executionDay` for single-day override vs `startExecutionDay` for this plan and following occurrences)
-- `/device/feeding/plan/calendar/remove` — `deviceSn`, `planId`, `executionDay`
+- `/device/feeding/plan/calendar/remove` — `deviceSn`, `planId`, `startExecutionDay`
 - `/device/feeding/plan/calendar/enable` — `deviceSn`, `planId`, `enable`, `executionDay`
 - `/device/feeding/plan/calendar/getPlanCalendar` — `deviceSn`, `startTime` (ms), `endTime` (ms) returning daily `planCount` entries
 
@@ -404,7 +404,8 @@ Update Free Feeding per-feed amount (`1`-`6` portions of 1/12 cup) and daily max
 
 Update Free Feeding advanced parameters:
 - `freeLeftoverWeight` (`3`-`10` g): `{"deviceSn": "<sn>", "freeLeftoverWeight": 4}`
-- `freeWaitSeconds` (`3`-`60` s, unconfirmed/assumed endpoint parameter): `{"deviceSn": "<sn>", "freeWaitSeconds": 4}`
+
+Note: `freeWaitSeconds` is returned by `getFreeFeedingSetting` but is not exposed for editing in the official Petlibro app.
 
 ### Granary 2 Vision bowl telemetry
 
@@ -413,7 +414,7 @@ automatic feeding:
 
 | Field | Type | Description |
 |---|---|---|
-| `bowlMode` | string | Bowl layout, confirmed value `"SINGLE_BOWL"`; other values use the left/right fields |
+| `bowlMode` | string | Bowl layout: `"SINGLE_BOWL"`, `"SPECIAL_PET_SINGLE_BOWL"`, or `"DOUBLE_BOWL"` (dual-tray left/right fields) |
 | `remainingGrain` | number | Current food in a single bowl, in grams |
 | `leftRemainingGrain` | number | Current food in the left bowl, in grams |
 | `rightRemainingGrain` | number | Current food in the right bowl, in grams |

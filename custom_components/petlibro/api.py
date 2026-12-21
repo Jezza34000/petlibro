@@ -557,6 +557,59 @@ class PetLibroAPI:
     async def device_events(self, serial: str) -> Dict[str, Any]:
         return await self.session.post_serial("/data/event/deviceEventsV2", serial)
 
+    async def device_events_v3(self, serial: str) -> List[Dict[str, Any]]:
+        """Fetch active device events/alerts via v3 endpoint (Granary 2 Vision)."""
+        response = await self.session.post("/data/event/deviceEventsV3", json={"id": serial})
+        return response if isinstance(response, list) else []
+
+    async def device_notice_setting(self, serial: str) -> Dict[str, Any]:
+        """Fetch notification settings for a device."""
+        response = await self.session.post("/device/setting/getNoticeSetting", json={"id": serial})
+        return response if isinstance(response, dict) else {}
+
+    async def device_ai_threshold_config(self, serial: str) -> Dict[str, Any]:
+        """Fetch AI detection/recognition threshold levels and current selection."""
+        response = await self.session.post(
+            "/device/setting/getAiThresholdConfig",
+            json={"deviceSn": serial},
+        )
+        return response if isinstance(response, dict) else {}
+
+    async def device_pet_eating_today(self, serial: str) -> Dict[str, Any]:
+        """Fetch today's measured eating totals (and per-pet breakdown) with short caching."""
+        now = utcnow()
+        cache_key = f"{serial}_petEatingToday"
+        last_call_time = self._last_api_call_times.get(cache_key)
+        if last_call_time and (now - last_call_time) < timedelta(seconds=10):
+            _LOGGER.debug("Skipping petEating/today request for %s, using cached response.", serial)
+            return self._cached_responses.get(cache_key, {})
+
+        response = await self.session.post("/data/petEating/today", json={"deviceSn": serial})
+        result = response if isinstance(response, dict) else {}
+        self._last_api_call_times[cache_key] = now
+        self._cached_responses[cache_key] = result
+        return result
+
+    async def device_work_record_page_list(
+        self, serial: str, start_time: int | None = None, end_time: int | None = None, size: int = 20
+    ) -> Dict[str, Any]:
+        """Fetch paginated activity/feeding records (Granary 2 Vision)."""
+        now = utcnow()
+        if end_time is None:
+            end_time = int(now.timestamp() * 1000)
+        if start_time is None:
+            start_time = int((now - timedelta(days=30)).timestamp() * 1000)
+        response = await self.session.post(
+            "/device/workRecord/pageList",
+            json={
+                "deviceSn": serial,
+                "startTime": start_time,
+                "endTime": end_time,
+                "size": size,
+            },
+        )
+        return response if isinstance(response, dict) else {}
+
     async def tutk_info(self) -> Dict[str, Any]:
         """Fetch the TUTK/Kalay session info (userToken + appTutkUrl) for the account.
 
@@ -591,6 +644,20 @@ class PetLibroAPI:
             "deviceSn": serial,
             "executionDay": execution_day,
         })
+
+    async def device_feeding_plan_calendar_get_calendar(
+        self, serial: str, start_time: int, end_time: int
+    ) -> Dict[str, Any]:
+        """Get daily plan counts across a time range via the calendar API (Granary 2 Vision)."""
+        response = await self.session.post(
+            "/device/feeding/plan/calendar/getPlanCalendar",
+            json={
+                "deviceSn": serial,
+                "startTime": start_time,
+                "endTime": end_time,
+            },
+        )
+        return response if isinstance(response, dict) else {}
 
     async def device_wet_feeding_plan(self, serial: str) -> Dict[str, Any]:
         return await self.session.post_serial("/device/wetFeedingPlan/wetListV3", serial)
@@ -1317,31 +1384,38 @@ class PetLibroAPI:
             # Generate a dynamic request ID for the manual feeding
             request_id = str(uuid.uuid4()).replace("-", "")
 
-            # Send the POST request to trigger manual feeding
+            # Send the POST request to trigger manual feeding.
+            # session.post already parses JSON, checks code == 0, and returns data or {}.
             response = await self.session.post("/device/device/manualFeeding", json={
                 "deviceSn": serial,
                 "grainNum": int(feed_value),  # Number of grains dispensed, make sure it's an integer and not a float
                 "requestId": request_id  # Use dynamic request ID
             })
-
-            # Check if response is already parsed (since response is an integer here)
-            if isinstance(response, int):
-                _LOGGER.debug(f"Manual feeding successful, returned code: {response}")
-                return response
-            
-            # If response is a dictionary (JSON), handle it
-            response_data = await response.json()
-            _LOGGER.debug(f"Manual feeding response data: {response_data}")
-            
-            # Check if the response indicates success
-            if response.status != 200 or response_data.get("code") != 0:
-                raise PetLibroAPIError(f"Failed to trigger manual feeding: {response_data.get('msg')}")
-
-            return response_data
+            _LOGGER.debug(f"Manual feeding successful, response data: {response}")
+            return response
 
         except aiohttp.ClientError as err:
             _LOGGER.error(f"Failed to trigger manual feeding for device {serial}: {err}")
             raise PetLibroAPIError(f"Error triggering manual feeding: {err}")
+
+    async def stop_feeding(self, serial: str) -> JSON:
+        """Immediately stop an in-progress feeding operation."""
+        return await self.session.post("/device/device/stopFeeding", json={"deviceSn": serial})
+
+    async def bowl_weight_clear(self, serial: str, bowl: str = "SINGLE") -> JSON:
+        """Tare/clear the bowl weight sensor."""
+        return await self.session.post(
+            "/device/device/bowlWeightClear",
+            json={"deviceSn": serial, "bowl": bowl},
+        )
+
+    async def release_motor_stuck(self, serial: str) -> JSON:
+        """Run a motor unstuck sequence when the rotor is jammed."""
+        return await self.session.post("/device/device/releaseMotorStuck", json={"deviceSn": serial})
+
+    async def play_voice(self, serial: str) -> JSON:
+        """Immediately play the configured meal call voice recording."""
+        return await self.session.post_serial("/device/device/playVoice", serial)
 
     async def set_manual_feed_now(self, serial: str, plate: int):
         """Trigger manual feed now for a specific device. This opens the food bowl door."""
@@ -1538,65 +1612,154 @@ class PetLibroAPI:
             "screenDisplaySwitch": False
         })
 
-    async def set_light_on(self, serial: str):
-        """Trigger turn indicator on"""
+    async def set_light_on(
+        self,
+        serial: str,
+        *,
+        light_aging_type: int = 1,
+        lighting_start_time: str | None = None,
+        lighting_end_time: str | None = None,
+    ):
+        """Trigger turn indicator on."""
         await self.session.post("/device/setting/updateLightingSetting", json={
             "deviceSn": serial,
-            "lightAgingType": 1,
-            "lightingStartTime": None,
-            "lightingEndTime": None,
+            "lightAgingType": light_aging_type,
+            "lightingStartTime": lighting_start_time,
+            "lightingEndTime": lighting_end_time,
             "lightSwitch": True
         })
-    
-    async def set_light_off(self, serial: str):
-        """Trigger turn indicator off"""
+
+    async def set_light_off(
+        self,
+        serial: str,
+        *,
+        light_aging_type: int = 1,
+        lighting_start_time: str | None = None,
+        lighting_end_time: str | None = None,
+    ):
+        """Trigger turn indicator off."""
         await self.session.post("/device/setting/updateLightingSetting", json={
             "deviceSn": serial,
-            "lightAgingType": 1,
-            "lightingStartTime": None,
-            "lightingEndTime": None,
+            "lightAgingType": light_aging_type,
+            "lightingStartTime": lighting_start_time,
+            "lightingEndTime": lighting_end_time,
             "lightSwitch": False
         })
 
-    async def set_sound_on(self, serial: str):
-        """Trigger turn sound on"""
+    async def set_sound_on(
+        self,
+        serial: str,
+        *,
+        sound_aging_type: int = 1,
+        sound_start_time: str | None = None,
+        sound_end_time: str | None = None,
+    ):
+        """Trigger turn sound on."""
         await self.session.post("/device/setting/updateSoundSetting", json={
             "deviceSn": serial,
             "soundSwitch": True,
-            "soundAgingType": 1,
-            "soundStartTime": None,
-            "soundEndTime": None
+            "soundAgingType": sound_aging_type,
+            "soundStartTime": sound_start_time,
+            "soundEndTime": sound_end_time
         })
-    
-    async def set_sound_off(self, serial: str):
-        """Trigger turn sound off"""
+
+    async def set_sound_off(
+        self,
+        serial: str,
+        *,
+        sound_aging_type: int = 1,
+        sound_start_time: str | None = None,
+        sound_end_time: str | None = None,
+    ):
+        """Trigger turn sound off."""
         await self.session.post("/device/setting/updateSoundSetting", json={
             "deviceSn": serial,
             "soundSwitch": False,
-            "soundAgingType": 1,
-            "soundStartTime": None,
-            "soundEndTime": None
+            "soundAgingType": sound_aging_type,
+            "soundStartTime": sound_start_time,
+            "soundEndTime": sound_end_time
         })
 
-    async def set_light_on(self, serial: str):
-        """Trigger turn light on"""
-        await self.session.post("/device/setting/updateLightingSetting", json={
-            "deviceSn": serial,
-            "lightSwitch": True,
-            "lightAgingType": 1,
-            "soundStartTime": None,
-            "soundEndTime": None
-        })
-    
-    async def set_light_off(self, serial: str):
-        """Trigger turn light off"""
-        await self.session.post("/device/setting/updateLightingSetting", json={
-            "deviceSn": serial,
-            "lightSwitch": False,
-            "lightAgingType": 1,
-            "lightingStartTime": None,
-            "lightingEndTime": None
-        })
+    async def set_sleep_mode_setting(self, serial: str, payload: Dict[str, Any]) -> JSON:
+        """Update sleep mode settings while preserving optional schedule/LED/sound fields."""
+        return await self.session.post(
+            "/device/setting/updateSleepModeSetting",
+            json={"deviceSn": serial, **payload},
+        )
+
+    async def set_camera_setting(self, serial: str, payload: Dict[str, Any]) -> JSON:
+        """Update camera settings (cameraSwitch, resolution, nightVisionMode, recording, etc.)."""
+        return await self.session.post(
+            "/device/setting/updateCameraSetting",
+            json={"deviceSn": serial, "syncCall": True, **payload},
+        )
+
+    async def set_pc_camera_setting(self, serial: str, payload: Dict[str, Any]) -> JSON:
+        """Update PC/vision camera settings (enableFillLight, audio recording, thresholds, etc.)."""
+        return await self.session.post(
+            "/device/setting/updatePCCameraSetting",
+            json={"deviceSn": serial, **payload},
+        )
+
+    async def set_ai_threshold_level(
+        self,
+        serial: str,
+        *,
+        det_level: str | None = None,
+        reid_level: str | None = None,
+    ) -> JSON:
+        """Update AI detection (detLevel) or recognition (reidLevel) sensitivity level ('0'/'1'/'2')."""
+        payload: Dict[str, Any] = {"deviceSn": serial}
+        if det_level is not None:
+            payload["detLevel"] = str(det_level)
+        if reid_level is not None:
+            payload["reidLevel"] = str(reid_level)
+        return await self.session.post(
+            "/device/setting/updateAiThresholdLevel",
+            json=payload,
+        )
+
+    async def set_night_vision_sensitivity(self, serial: str, sensitivity: str) -> JSON:
+        """Set night vision switch sensitivity (LOW / MEDIUM / HIGH)."""
+        return await self.session.post(
+            "/device/setting/updateNightVisionSensitivity",
+            json={"deviceSn": serial, "nightVisionSensitivity": sensitivity},
+        )
+
+    async def set_detection_setting(self, serial: str, payload: Dict[str, Any]) -> JSON:
+        """Update motion/sound/pet/human detection settings."""
+        return await self.session.post(
+            "/device/setting/updateDetectionSetting",
+            json={"deviceSn": serial, **payload},
+        )
+
+    async def set_ai_assistant(self, serial: str, enable: bool) -> JSON:
+        """Enable or disable AI assistant on the device."""
+        return await self.session.post(
+            "/device/setting/enableDeviceAiAssistance",
+            json={"deviceSn": serial, "enableAiAssistant": enable},
+        )
+
+    async def set_meal_call_setting(self, serial: str, payload: Dict[str, Any]) -> JSON:
+        """Update meal call settings (mealCallSwitch, mealCallTimes, mealCallApply)."""
+        return await self.session.post(
+            "/device/setting/updateMealCallSetting",
+            json={"deviceSn": serial, **payload},
+        )
+
+    async def set_ota_setting(self, serial: str, enable_auto_upgrade: bool) -> JSON:
+        """Enable or disable automatic firmware updates."""
+        return await self.session.post(
+            "/device/setting/otaSetting",
+            json={"deviceSn": serial, "enableAutoUpgrade": enable_auto_upgrade},
+        )
+
+    async def set_notice_setting(self, serial: str, payload: Dict[str, Any]) -> JSON:
+        """Update device notification master settings."""
+        return await self.session.post(
+            "/device/setting/updateNoticeSetting",
+            json={"deviceSn": serial, **payload},
+        )
 
     async def set_sleep_on(self, serial: str):
         """Trigger turn sleep mode on"""
@@ -1753,13 +1916,13 @@ class PetLibroAPI:
         })
 
     async def feeding_plan_calendar_remove(
-        self, serial: str, plan_id: int, execution_day: str
+        self, serial: str, plan_id: int, start_execution_day: str
     ) -> None:
         """Remove a feeding plan via the calendar API (Granary 2 Vision)."""
         await self.session.post("/device/feeding/plan/calendar/remove", json={
             "deviceSn": serial,
             "planId": plan_id,
-            "executionDay": execution_day,
+            "startExecutionDay": start_execution_day,
         })
 
     async def feeding_plan_calendar_create(

@@ -46,7 +46,7 @@ class RequiredKeysMixin(Generic[_DeviceT]):
 @dataclass(frozen=True)
 class PetLibroButtonEntityDescription(ButtonEntityDescription, PetLibroEntityDescription[_DeviceT], RequiredKeysMixin[_DeviceT]):
     """A class that describes device button entities."""
-    entity_category: EntityCategory = EntityCategory.CONFIG
+    #entity_category: EntityCategory = EntityCategory.CONFIG
     # For feeding plan buttons: read plan_id from this select entity unique_id suffix
     select_key: str | None = None
     # Async callable(device, plan_id) — used when select_key is set
@@ -349,11 +349,88 @@ DEVICE_BUTTON_MAP: dict[type[Device], list[PetLibroButtonEntityDescription]] = {
     ],
     Granary2VisionFeeder: [
         PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="manual_feed",
+            translation_key="manual_feed",
+            icon="mdi:food-drumstick",
+            set_fn=lambda device: device.set_manual_feed(),
+            name="Manual Feed",
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="stop_feeding",
+            translation_key="stop_feeding",
+            icon="mdi:stop-circle-outline",
+            set_fn=lambda device: device.stop_feeding(),
+            name="Stop Feeding",
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="tare_bowl",
+            translation_key="tare_bowl",
+            icon="mdi:scale-balance",
+            set_fn=lambda device: device.tare_bowl(),
+            name="Tare Bowl Scale",
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="desiccant_reset",
+            translation_key="desiccant_reset",
+            icon="mdi:package-variant",
+            set_fn=lambda device: device.set_desiccant_reset(),
+            name="Desiccant Replaced",
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
             key="cleaning_done",
             translation_key="cleaning_done",
             icon="mdi:broom",
             set_fn=lambda device: device.set_cleaning_reset(),
             name="Cleaning Done",
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="feeding_plan_enable",
+            translation_key="feeding_plan_enable",
+            icon="mdi:calendar-check",
+            name="Enable Selected Plan",
+            set_fn=lambda _: None,
+            select_key="feeding_plan_select",
+            plan_fn=lambda d, pid: d.feeding_plan_toggle(
+                {**d.feeding_plan_data.get(str(pid), {}), "id": pid, "enable": True}
+            ),
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="feeding_plan_disable",
+            translation_key="feeding_plan_disable",
+            icon="mdi:calendar-remove",
+            name="Disable Selected Plan",
+            set_fn=lambda _: None,
+            select_key="feeding_plan_select",
+            plan_fn=lambda d, pid: d.feeding_plan_toggle(
+                {**d.feeding_plan_data.get(str(pid), {}), "id": pid, "enable": False}
+            ),
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="feeding_plan_delete",
+            translation_key="feeding_plan_delete",
+            icon="mdi:calendar-minus",
+            name="Delete Selected Plan",
+            set_fn=lambda _: None,
+            select_key="feeding_plan_select",
+            plan_fn=lambda d, pid: d.feeding_plan_delete(pid),
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="feeding_plan_skip_today",
+            translation_key="feeding_plan_skip_today",
+            icon="mdi:calendar-today",
+            name="Skip Selected Plan Today",
+            set_fn=lambda _: None,
+            select_key="feeding_plan_today_select",
+            plan_fn=lambda d, pid: d.feeding_plan_today_skip(pid, skip=True),
+        ),
+        PetLibroButtonEntityDescription[Granary2VisionFeeder](
+            key="feeding_plan_unskip_today",
+            translation_key="feeding_plan_unskip_today",
+            icon="mdi:calendar-today",
+            name="Un-skip Selected Plan Today",
+            set_fn=lambda _: None,
+            select_key="feeding_plan_today_select",
+            plan_fn=lambda d, pid: d.feeding_plan_today_skip(pid, skip=False),
         ),
     ],
     OneRFIDSmartFeeder: [
@@ -801,13 +878,6 @@ class PetLibroButtonEntity(PetLibroEntity[_DeviceT], ButtonEntity):
             )
 
 
-_GRANARY_2_VISION_EXCLUDED_BUTTONS = frozenset({
-    "enable_feeding_plan",
-    "disable_feeding_plan",
-    "feeding_plan_today_enable_all",
-    "feeding_plan_today_disable_all",
-})
-
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -834,10 +904,6 @@ async def async_setup_entry(
         for device_type, entity_descriptions in DEVICE_BUTTON_MAP.items()
         if isinstance(device, device_type)
         for description in entity_descriptions
-        if not (
-            isinstance(device, Granary2VisionFeeder)
-            and description.key in _GRANARY_2_VISION_EXCLUDED_BUTTONS
-        )
     ]
 
     if not entities:
