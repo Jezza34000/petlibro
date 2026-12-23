@@ -129,9 +129,11 @@ class PetLibroHub:
                 else:
                     _LOGGER.error(f"Unsupported device found: {device_name} (Serial: {device_sn})")
 
-                # Mark the device as loaded to prevent duplicate API calls
+                # Mark the device as loaded to prevent duplicate API calls.
+                # Do not record last_refresh_times here because device.refresh()
+                # has not run yet; async_config_entry_first_refresh() must fetch
+                # full realInfo/attribute state before platforms set up.
                 self.devices_helper.loaded_device_sn.add(device_sn)
-                self.last_refresh_times[device_sn] = utcnow()  # Set the last refresh time to now
 
             await self.devices_helper.remove_device_entries(
                 self.devices_helper.loaded_device_sn, keep=True

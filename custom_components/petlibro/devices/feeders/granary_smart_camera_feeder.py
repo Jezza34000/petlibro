@@ -20,6 +20,7 @@ class GranarySmartCameraFeeder(Device):  # Inherit directly from Device
     async def refresh(self):
         """Refresh the device data from the API."""
         try:
+            existing_camera_id = self._data.get("cameraId")
             await super().refresh()  # Call the refresh method from Device
     
             # Fetch specific data for this device
@@ -37,8 +38,7 @@ class GranarySmartCameraFeeder(Device):  # Inherit directly from Device
             except PetLibroAPIError as err:
                 _LOGGER.warning(f"Error fetching TUTK info for GranarySmartCameraFeeder: {err}")
                 get_tutk_info = {}
-            # Update internal data with fetched API data
-            self.update_data({
+            update_payload = {
                 "grainStatus": grain_status or {},
                 "realInfo": real_info or {},
                 "getAttributeSetting": attribute_settings or {},
@@ -48,9 +48,26 @@ class GranarySmartCameraFeeder(Device):  # Inherit directly from Device
                 "workRecord": get_work_record or [],
                 "getDeviceEvents": get_device_events or {},
                 "tutkInfo": get_tutk_info or {},
-            })
+            }
+            if (
+                isinstance(existing_camera_id, str)
+                and existing_camera_id.strip()
+                and not (isinstance(self._data.get("cameraId"), str) and self._data["cameraId"].strip())
+            ):
+                update_payload["cameraId"] = existing_camera_id.strip()
+            # Update internal data with fetched API data
+            self.update_data(update_payload)
         except PetLibroAPIError as err:
             _LOGGER.error(f"Error refreshing data for GranarySmartCameraFeeder: {err}")
+
+    async def async_wake_up_camera(self) -> bool:
+        """Send /device/device/wakeUpCamera before starting a live stream."""
+        try:
+            await self.api.wake_up_camera(self.serial)
+            return True
+        except (PetLibroAPIError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Camera wake-up failed for %s (continuing anyway): %s", self.serial, err)
+            return False
 
     @property
     def available(self) -> bool:

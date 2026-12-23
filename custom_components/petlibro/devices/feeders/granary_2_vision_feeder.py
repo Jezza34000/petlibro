@@ -263,9 +263,19 @@ class Granary2VisionFeeder(Device):
 
         payload: dict[str, Any] = {}
         if isinstance(base_info, dict):
-            payload.update(base_info)
+            payload.update({k: v for k, v in base_info.items() if v is not None})
         if isinstance(data_real_info, dict):
-            payload.update(data_real_info)
+            payload.update({k: v for k, v in data_real_info.items() if v is not None})
+
+        # Preserve a non-empty cameraId obtained from /device/device/list even if
+        # baseInfo/dataRealInfo omits it or returns an empty string.
+        existing_camera_id = self._data.get("cameraId")
+        if (
+            isinstance(existing_camera_id, str)
+            and existing_camera_id.strip()
+            and not (isinstance(payload.get("cameraId"), str) and payload["cameraId"].strip())
+        ):
+            payload["cameraId"] = existing_camera_id.strip()
 
         payload.update({
             "baseInfo": base_info if isinstance(base_info, dict) else {},
@@ -290,6 +300,16 @@ class Granary2VisionFeeder(Device):
             "tutkInfo": tutk_info if isinstance(tutk_info, dict) else {},
         })
         self.update_data(payload)
+
+    async def async_wake_up_camera(self) -> bool:
+        """Send /device/device/wakeUpCamera before starting a live stream."""
+        try:
+            await self.api.wake_up_camera(self.serial)
+            _LOGGER.debug("Camera wake-up request succeeded for %s", self.serial)
+            return True
+        except (PetLibroAPIError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Camera wake-up failed for %s (continuing anyway): %s", self.serial, err)
+            return False
 
     async def _fetch_upcoming_calendar_plans(
         self, today_str: str, tz_name: str, data_real_info: dict[str, Any]
@@ -1023,32 +1043,35 @@ class Granary2VisionFeeder(Device):
 
     @property
     def camera_id(self) -> str:
-        """Return the camera TUTK/Kalay UID if provided by the device list."""
-        val = self._data.get("cameraId")
-        return val if isinstance(val, str) else ""
+        """Return the camera TUTK/Kalay UID from realInfo/baseInfo or device list."""
+        val = self._get_field("cameraId", ("dataRealInfo", "realInfo", "baseInfo"))
+        return val.strip() if isinstance(val, str) and val.strip() else ""
 
     @property
     def camera_auth_info(self) -> str | None:
         """Return per-device Kalay/TUTK camera auth info from dataRealInfo."""
         val = self._get_field("cameraAuthInfo", ("dataRealInfo", "realInfo"))
-        return val if isinstance(val, str) else None
+        return val.strip() if isinstance(val, str) and val.strip() else None
 
     @property
     def tutk_user_token(self) -> str | None:
         """Return account-level Kalay/TUTK user token."""
         val = self._data.get("tutkInfo", {}).get("userToken")
-        return val if isinstance(val, str) else None
+        return val.strip() if isinstance(val, str) and val.strip() else None
 
     @property
     def tutk_app_url(self) -> str | None:
         """Return account-level Kalay/TUTK app URL."""
         val = self._data.get("tutkInfo", {}).get("appTutkUrl")
-        return val if isinstance(val, str) else None
+        return val.strip() if isinstance(val, str) and val.strip() else None
 
     @property
     def enable_camera(self) -> bool:
-        """Return whether the camera hardware is enabled."""
-        return bool(self._get_field("enableCamera", ("dataRealInfo", "realInfo")) or False)
+        """Return whether the camera hardware is enabled (falls back to camera_switch if omitted)."""
+        val = self._get_field("enableCamera", ("dataRealInfo", "realInfo", "getAttributeSetting"))
+        if val is not None:
+            return bool(val)
+        return self.camera_switch
 
     @property
     def camera_switch(self) -> bool:

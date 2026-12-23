@@ -48,12 +48,20 @@
                 "data": {
                     "manual_feed_portions": "Définir la quantité de nourriture manuelle par portions",
                     "pet_feed_quantity_no_rfid": "Inclure la consommation des animaux sans RFID",
-                    "enable_shared_pets": "Afficher les animaux des appareils partagés"
+                    "enable_shared_pets": "Afficher les animaux des appareils partagés",
+                    "camera_stream": "Diffuser le flux des distributeurs caméra",
+                    "camera_host": "Adresse IP du distributeur caméra",
+                    "camera_stream_url": "URL personnalisée du flux caméra",
+                    "camera_rtsp_port": "Port RTSP fixe (Frigate / clients externes)"
                 },
                 "data_description": {
                     "manual_feed_portions": "Par défaut : défini selon l’unité choisie pour la nourriture de l’animal ({uom}).",
                     "pet_feed_quantity_no_rfid": "La consommation de l’animal inclura les appareils sans RFID lorsqu’un seul animal leur est attribué.",
-                    "enable_shared_pets": "Accédez aux animaux d'autres comptes liés à des appareils qu'ils partagent avec vous."
+                    "enable_shared_pets": "Accédez aux animaux d'autres comptes liés à des appareils qu'ils partagent avec vous.",
+                    "camera_stream": "Affiche la vidéo en direct des distributeurs avec caméra sur votre réseau local. Télécharge un utilitaire go2rtc léger à la première utilisation.",
+                    "camera_host": "Optionnel. Nécessaire uniquement si le distributeur est sur un autre sous-réseau ou VLAN et qu'aucun device_tracker ne remonte son adresse IP.",
+                    "camera_stream_url": "Optionnel. Utilise le flux de votre propre go2rtc ou pont externe à la place de celui intégré.",
+                    "camera_rtsp_port": "Optionnel (0 = désactivé). Indiquez un port (ex. 8555) pour exposer le serveur RTSP go2rtc intégré sur votre réseau local à l'adresse rtsp://<IP_HA>:<port>/<numero_serie> et le démarrer au lancement."
                 }
             },
             "account_settings": {

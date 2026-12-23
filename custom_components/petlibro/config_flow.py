@@ -31,6 +31,7 @@ from .const import (
     Unit,
     IntegrationSetting,
     CONF_CAMERA_HOST,
+    CONF_CAMERA_RTSP_PORT,
     CONF_CAMERA_STREAM_URL,
 )
 from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
@@ -260,11 +261,17 @@ class PetlibroOptionsFlow(OptionsFlow):
                     {setting.value: self.entry.options.get(setting, setting.default) for setting in settings}
                 ),
             )
-            camera_keys = (CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL) if self._has_camera_feeder else ()
-            for key in camera_keys:
+            camera_text_keys = (CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL) if self._has_camera_feeder else ()
+            for key in camera_text_keys:
                 value = (user_input.get(key) or "").strip()
                 if value != self.entry.options.get(key, ""):
                     updates[key] = value
+            if self._has_camera_feeder:
+                raw_port = user_input.get(CONF_CAMERA_RTSP_PORT)
+                port_val = int(raw_port) if raw_port is not None and str(raw_port).strip() != "" else 0
+                current_port = int(self.entry.options.get(CONF_CAMERA_RTSP_PORT) or 0)
+                if port_val != current_port:
+                    updates[CONF_CAMERA_RTSP_PORT] = port_val
 
             # --- Nothing changed
             if not updates:
@@ -286,7 +293,9 @@ class PetlibroOptionsFlow(OptionsFlow):
                 else:
                     _LOGGER.debug("No Manual Feed entities found — nothing to reload.")
 
-            if IntegrationSetting.CAMERA_STREAM in updates or any(key in updates for key in camera_keys):
+            if IntegrationSetting.CAMERA_STREAM in updates or any(
+                key in updates for key in (*camera_text_keys, CONF_CAMERA_RTSP_PORT)
+            ):
                 manual_reload = True
 
             if IntegrationSetting.ENABLE_SHARED_PETS in updates:
@@ -467,6 +476,12 @@ class PetlibroOptionsFlow(OptionsFlow):
                 schema[
                     vol.Optional(key, description={"suggested_value": self.entry.options.get(key, "")})
                 ] = selector({"text": {}})
+            schema[
+                vol.Optional(
+                    CONF_CAMERA_RTSP_PORT,
+                    default=int(self.entry.options.get(CONF_CAMERA_RTSP_PORT) or 0),
+                )
+            ] = selector({"number": {"min": 0, "max": 65535, "step": 1, "mode": "box"}})
 
         return self.async_show_form(
             data_schema=vol.Schema(schema),

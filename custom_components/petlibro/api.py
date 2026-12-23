@@ -620,6 +620,11 @@ class PetLibroAPI:
         _LOGGER.debug("Requesting TUTK session info")
         return await self.session.post("/member/third/tutk/info", json={})
 
+    async def wake_up_camera(self, serial: str) -> JSON:
+        """Wake up a feeder camera before opening a live stream."""
+        _LOGGER.debug("Requesting camera wake-up for device: %s", serial)
+        return await self.session.post("/device/device/wakeUpCamera", json={"deviceSn": serial})
+
     async def device_upgrade(self, serial: str) -> Dict[str, Any]:
         return await self.session.post_serial("/device/ota/getUpgrade", serial)
 

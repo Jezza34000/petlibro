@@ -65,7 +65,8 @@
                     "enable_shared_pets": "Show Pets from Shared Devices",
                     "camera_stream": "Stream Camera Feeders",
                     "camera_host": "Camera Feeder IP Address",
-                    "camera_stream_url": "Custom Camera Stream URL"
+                    "camera_stream_url": "Custom Camera Stream URL",
+                    "camera_rtsp_port": "Fixed RTSP Port (Frigate / external clients)"
                 },
                 "data_description": {
                     "manual_feed_portions": "Default: Set by your chosen unit for pet feed ({uom}).",
@@ -73,7 +74,8 @@
                     "enable_shared_pets": "Access pets from other accounts that are linked to device(s) they share with you.",
                     "camera_stream": "Show live video from Granary Smart Camera Feeders over your local network. Downloads a small go2rtc helper on first use.",
                     "camera_host": "Optional. Only needed if the feeder is on a different network or VLAN and no device tracker reports its IP address.",
-                    "camera_stream_url": "Optional. Use a stream from your own go2rtc or bridge instead of the built-in one."
+                    "camera_stream_url": "Optional. Use a stream from your own go2rtc or bridge instead of the built-in one.",
+                    "camera_rtsp_port": "Optional (0 = disabled). Set a port (e.g. 8555) to expose the built-in go2rtc RTSP server on your LAN at rtsp://<HA_IP>:<port>/<device_serial> and start it at boot."
                 }
             },
             "change_credentials": {

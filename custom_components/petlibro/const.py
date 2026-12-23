@@ -184,9 +184,10 @@ WATER_MAPPING = {
 }
 
 
-# Optional camera feeder settings (free text, so outside IntegrationSetting).
+# Optional camera feeder settings (non-boolean, so outside IntegrationSetting).
 CONF_CAMERA_HOST = "camera_host"
 CONF_CAMERA_STREAM_URL = "camera_stream_url"
+CONF_CAMERA_RTSP_PORT = "camera_rtsp_port"
 
 
 class IntegrationSetting(StrEnum):
